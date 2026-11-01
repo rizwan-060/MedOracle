@@ -28,6 +28,9 @@ build/
 coverage/
 *.iml
 
+# Design references (large exported HTML bundles, not source)
+frontend/design_refs/
+
 # IDE
 .idea/
 .vscode/
@@ -40,6 +43,7 @@ coverage/
 # Generated ML artifacts and large data
 datasets/raw/*
 datasets/processed/*
+datasets/feedback/*
 models/saved/*
 models/checkpoints/*
 models/experiments/*
@@ -47,6 +51,7 @@ models/experiments/*
 # Keep placeholders in empty directories
 !datasets/raw/.gitkeep
 !datasets/processed/.gitkeep
+!datasets/feedback/.gitkeep
 !datasets/external/.gitkeep
 !datasets/metadata/.gitkeep
 !models/saved/.gitkeep
@@ -57,3 +62,28 @@ models/experiments/*
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Agent workflows and rules (local knowledge only, not for GitHub)
+.agent/
+.agents/
+
+# Development documentation directory (all internal development markdown files live here)
+dev_docs/
+dev_docs/*
+
+# Global rule: No internal development markdown files pushed to GitHub
+*.md
+!frontend/**/README.md
+!backend/**/README.md
+
+# Academic proposals and submission files
+*.docx
+*Proposal*
+*proposal*
+docs/*Proposal*
+docs/*proposal*
+docs/*.docx
+docs/*.pdf
+
+# Feedback & active learning buffer
+datasets/feedback/
