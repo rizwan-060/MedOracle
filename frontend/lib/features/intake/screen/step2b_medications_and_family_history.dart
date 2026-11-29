@@ -11,8 +11,8 @@ import '../widgets/medications_family_pile.dart';
 
 /// AS2B — medications and family history.
 ///
-/// The reference screen has no footer; the add-history drawer is anchored at
-/// the bottom and starts open on the Family Record tab.
+/// The add-history drawer is anchored at the bottom and starts open on the
+/// Family Record tab. A shared footer sits directly above it for navigation.
 class Step2BMedicationsAndFamilyHistoryScreen extends ConsumerWidget {
   const Step2BMedicationsAndFamilyHistoryScreen({super.key});
 
@@ -23,11 +23,10 @@ class Step2BMedicationsAndFamilyHistoryScreen extends ConsumerWidget {
     final As2bMedsFamilyState state = ref.watch(as2bMedsFamilyProvider);
     final As2bMedsFamilyController controller =
         ref.read(as2bMedsFamilyProvider.notifier);
-    final double bottomInset =
-        (state.drawerOpen
-                ? MedicationsFamilyDrawer.openHeight
-                : MedicationsFamilyDrawer.closedHeight) +
-            24;
+    final double drawerHeight = state.drawerOpen
+        ? MedicationsFamilyDrawer.openHeight
+        : MedicationsFamilyDrawer.closedHeight;
+    final double bottomInset = drawerHeight + 69 + 24;
 
     return Scaffold(
       resizeToAvoidBottomInset: false,
@@ -73,6 +72,20 @@ class Step2BMedicationsAndFamilyHistoryScreen extends ConsumerWidget {
                   ),
                 ],
               ),
+            ),
+          ),
+          AnimatedPositioned(
+            duration: const Duration(milliseconds: 260),
+            curve: Curves.easeOut,
+            left: 0,
+            right: 0,
+            bottom: drawerHeight,
+            child: AssessmentFooter(
+              ctaLabel: 'Next: Symptoms',
+              ctaEnabled: true,
+              ctaColor: AppColors.terracottaAccent,
+              onBack: () => context.go(RouteNames.step2ClinicalStatus),
+              onContinue: () => context.go(RouteNames.step3Symptoms),
             ),
           ),
           Positioned(
