@@ -166,6 +166,8 @@ class AssessmentFooter extends StatelessWidget {
     required this.ctaColor,
     required this.onBack,
     this.onContinue,
+    this.topBorderColor,
+    this.backBorderColor,
   });
 
   final String ctaLabel;
@@ -173,6 +175,8 @@ class AssessmentFooter extends StatelessWidget {
   final Color ctaColor;
   final VoidCallback onBack;
   final VoidCallback? onContinue;
+  final Color? topBorderColor;
+  final Color? backBorderColor;
 
   @override
   Widget build(BuildContext context) {
@@ -181,7 +185,12 @@ class AssessmentFooter extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
       decoration: BoxDecoration(
         color: AppColors.cardSurface,
-        border: Border(top: BorderSide(color: AppColors.intakeLine, width: 1)),
+        border: Border(
+          top: BorderSide(
+            color: topBorderColor ?? AppColors.intakeLine,
+            width: 1,
+          ),
+        ),
       ),
       child: Row(
         children: <Widget>[
@@ -191,7 +200,10 @@ class AssessmentFooter extends StatelessWidget {
             child: _FooterPill(
               label: 'Back',
               fill: AppColors.cardSurface,
-              border: Border.all(color: AppColors.intakeLine, width: 1),
+              border: Border.all(
+                color: backBorderColor ?? AppColors.intakeLine,
+                width: 1,
+              ),
               textColor: AppColors.intakeButtonLine,
               onTap: onBack,
             ),

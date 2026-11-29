@@ -30,6 +30,19 @@ abstract final class AppColors {
   /// Primary Accent: #E04E26 (Burnt Orange active elements/buttons)
   static const Color primaryAccent = Color(0xFFE04E26);
   static const Color accentDark = Color(0xFFC03C17);
+
+  /// Terracotta used only by the AS4/AS5 primary footer buttons.
+  static const Color terracottaAccent = Color(0xFFB5583A);
+
+  /// AS5 review deck palette.
+  static const Color reviewCardSurface = Color(0xFFFFFEFA);
+  static const Color reviewCardBorder = Color(0xFFD9D5C9);
+  static const Color reviewInk = Color(0xFF1E2A33);
+  static const Color reviewTabStrip = Color(0xFFEEEBE2);
+  static const Color bookmarkRedLight = Color(0xFFFF8A80);
+  static const Color bookmarkRedMid = Color(0xFFD93025);
+  static const Color bookmarkRedDark = Color(0xFFA01B14);
+  static const Color submittedGreen = Color(0xFF2D7D68);
   static const Color cta = primaryAccent;
   // Backward-compatible aliases for primaryAccent (Burnt Orange)
   static const Color primaryMaroon = primaryAccent;
