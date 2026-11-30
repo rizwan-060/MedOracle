@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 SUPPORTED_EVENT_SCHEMA_MAJOR = "1"
 _SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+$")
+_KEY_SEP_RE = re.compile(r"[-\s]+")
 _FORBIDDEN_PAYLOAD_KEYS = frozenset({
     "chain_of_thought",
     "raw_llm_prompt",
@@ -18,6 +19,31 @@ _FORBIDDEN_PAYLOAD_KEYS = frozenset({
     "private_reasoning",
     "hidden_reasoning",
 })
+
+
+def _normalize_payload_key(key: Any) -> str:
+    """Normalize key casing and separators (-, whitespace) to snake_case for matching."""
+    return _KEY_SEP_RE.sub("_", str(key).strip().lower())
+
+
+def _find_forbidden_keys(root: Any) -> set[str]:
+    """Iteratively scan nested dicts/lists/tuples for forbidden internal reasoning keys."""
+    matched: set[str] = set()
+    stack: list[Any] = [root]
+    while stack:
+        current = stack.pop()
+        if isinstance(current, dict):
+            for k, v in current.items():
+                norm = _normalize_payload_key(k)
+                if norm in _FORBIDDEN_PAYLOAD_KEYS:
+                    matched.add(norm)
+                if isinstance(v, (dict, list, tuple)):
+                    stack.append(v)
+        elif isinstance(current, (list, tuple)):
+            for item in current:
+                if isinstance(item, (dict, list, tuple)):
+                    stack.append(item)
+    return matched
 
 
 class EventType(str, Enum):
@@ -182,7 +208,7 @@ class DebateEvent(BaseModel):
     def validate_payload_sanitized(cls, value: Dict[str, Any]) -> Dict[str, Any]:
         if not isinstance(value, dict):
             raise ValueError("payload must be a dictionary")
-        forbidden = _FORBIDDEN_PAYLOAD_KEYS.intersection({str(k).lower() for k in value.keys()})
+        forbidden = _find_forbidden_keys(value)
         if forbidden:
             raise ValueError(
                 f"payload contains forbidden internal reasoning keys: {sorted(forbidden)}"

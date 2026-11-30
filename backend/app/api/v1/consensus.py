@@ -411,6 +411,9 @@ def get_audit_transcript(
 # Sub-Step 12.5.2: Live Agent Debate SSE Streaming & Replay Endpoint
 # =============================================================================
 
+SSE_KEEPALIVE_INTERVAL_SECONDS: float = 15.0
+
+
 @router.get(
     "/sessions/{session_id}/stream",
     summary="Stream live and replayed multi-agent debate events via Server-Sent Events (Step 12.5)",
@@ -466,7 +469,11 @@ async def stream_debate_events(
     }
 
     async def event_generator() -> AsyncGenerator[str, None]:
+        import json as _json
+
         last_sent_seq = after_seq
+        loop = asyncio.get_running_loop()
+        last_activity = loop.time()
         try:
             # 1. Historical catch-up replay from durable storage
             for rec in historical_records:
@@ -490,6 +497,7 @@ async def stream_debate_events(
                     metadata=rec.event_metadata or {},
                 )
                 last_sent_seq = ev.sequence_number
+                last_activity = loop.time()
                 yield ev.to_sse_frame()
                 if ev.event_type in terminal_types:
                     return
@@ -502,10 +510,21 @@ async def stream_debate_events(
                 if await request.is_disconnected():
                     return
                 try:
-                    live_ev: DebateEvent = await asyncio.wait_for(queue.get(), timeout=0.5)
+                    item = await asyncio.wait_for(queue.get(), timeout=0.5)
                 except asyncio.TimeoutError:
+                    now = loop.time()
+                    if now - last_activity >= SSE_KEEPALIVE_INTERVAL_SECONDS:
+                        last_activity = now
+                        yield ": keepalive\n\n"
                     continue
 
+                last_activity = loop.time()
+                if isinstance(item, dict) and item.get("_operational_notice"):
+                    notice_data = {k: v for k, v in item.items() if k != "_operational_notice"}
+                    yield f"event: stream_degraded\ndata: {_json.dumps(notice_data, separators=(',', ':'), default=str)}\n\n"
+                    continue
+
+                live_ev: DebateEvent = item
                 if live_ev.sequence_number <= last_sent_seq:
                     continue
                 last_sent_seq = live_ev.sequence_number

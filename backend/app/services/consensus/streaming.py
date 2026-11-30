@@ -42,14 +42,21 @@ class LiveEventHub:
                 self._subscribers.pop(session_id, None)
 
     def broadcast(self, session_id: str, event: DebateEvent) -> None:
+        self._dispatch(session_id, event)
+
+    def broadcast_notice(self, session_id: str, notice: Dict[str, Any]) -> None:
+        """Broadcast an ephemeral non-persisted operational notice to live subscribers."""
+        self._dispatch(session_id, {"_operational_notice": True, **notice})
+
+    def _dispatch(self, session_id: str, item: Any) -> None:
         with self._lock:
             targets = list(self._subscribers.get(session_id, ()))
         for queue, loop in targets:
             try:
                 if loop is not None and loop.is_running():
-                    loop.call_soon_threadsafe(queue.put_nowait, event)
+                    loop.call_soon_threadsafe(queue.put_nowait, item)
                 else:
-                    queue.put_nowait(event)
+                    queue.put_nowait(item)
             except Exception as exc:
                 logger.warning("Failed to enqueue live event for session %s: %s", session_id, exc)
 
@@ -139,6 +146,17 @@ class DatabaseEventPublisher:
                 payload=record.payload or {},
                 metadata=record.event_metadata or {},
             )
+        except Exception:
+            self._hub.broadcast_notice(
+                session_id,
+                {
+                    "status": "degraded",
+                    "event_type": event_type.value,
+                    "reason": "event_persistence_failed",
+                    "recoverable_via_replay": False,
+                },
+            )
+            raise
         finally:
             db.close()
 

@@ -321,3 +321,122 @@ async def test_live_event_hub_replay_deduplication_and_disconnect_cleanup():
     # Simulate client disconnect
     hub.unsubscribe(session_id, q)
     assert len(hub._subscribers.get(session_id, ())) == 0
+
+
+@pytest.mark.asyncio
+async def test_sse_keepalive_comment_frames_during_idle_and_normal_delivery(db_session, monkeypatch):
+    """Verify SSE emits ': keepalive' comments during idle periods without incrementing sequence numbers."""
+    import asyncio
+    import threading
+    import time
+    from starlette.requests import Request
+    from app.api.v1 import consensus as consensus_api
+    from app.services.consensus.streaming import get_live_event_hub
+
+    monkeypatch.setattr(consensus_api, "SSE_KEEPALIVE_INTERVAL_SECONDS", 0.05)
+    user, sess, _ = _seed_user_and_session(db_session, "keepalive@example.com", "sess-ka-1", status="running")
+
+    scope = {
+        "type": "http",
+        "method": "GET",
+        "path": f"/api/v1/consensus/sessions/{sess.id}/stream",
+        "headers": [],
+    }
+    async def _receive():
+        await asyncio.sleep(10)
+        return {"type": "http.disconnect"}
+
+    req = Request(scope, receive=_receive)
+    resp = await consensus_api.stream_debate_events(
+        session_id=sess.id,
+        request=req,
+        last_event_id=None,
+        current_user=user,
+        db=db_session,
+    )
+
+    hub = get_live_event_hub()
+
+    def _emit_terminal():
+        time.sleep(0.75)
+        hub.broadcast(
+            sess.id,
+            DebateEvent(
+                session_id=sess.id,
+                sequence_number=1,
+                event_type=EventType.DEBATE_COMPLETED,
+                status=EventStatus.COMPLETED,
+                payload={"done": True},
+            ),
+        )
+
+    t = threading.Thread(target=_emit_terminal, daemon=True)
+    t.start()
+
+    frames = []
+    async for chunk in resp.body_iterator:
+        text = chunk.decode("utf-8") if isinstance(chunk, bytes) else chunk
+        frames.append(text)
+
+    t.join(timeout=2)
+    assert any(f == ": keepalive\n\n" for f in frames)
+    event_frames = [f for f in frames if f.startswith("id: ")]
+    assert len(event_frames) == 1
+    assert event_frames[0].startswith("id: 1\nevent: debate_completed\n")
+
+
+@pytest.mark.asyncio
+async def test_db_persistence_failure_emits_degraded_notice_and_preserves_clinical_safety(tmp_path):
+    """Verify DB persistence failure never broadcasts a persisted event, keeps clinical flow safe, and notifies live clients."""
+    import asyncio
+    from app.database.session import Base
+    from app.services.consensus.event_publisher import safe_publish_event
+    from app.services.consensus.streaming import LiveEventHub
+
+    db_file = tmp_path / "fail_sse.sqlite"
+    engine = create_engine(f"sqlite:///{db_file}", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(bind=engine)
+    SessionFactory = sessionmaker(bind=engine)
+
+    hub = LiveEventHub()
+    pub = DatabaseEventPublisher(session_factory=SessionFactory, hub=hub)
+    q = hub.subscribe("sess-fail-1")
+
+    # Force DB failure by dropping the debate_events table temporarily
+    Base.metadata.tables["debate_events"].drop(bind=engine)
+
+    res = safe_publish_event(
+        "sess-fail-1",
+        EventType.AGENT_ACTIVATED,
+        {"agent": "symptom"},
+        publisher=pub,
+    )
+    # Clinical safety: safe_publish_event returns None and does not raise
+    assert res is None
+
+    await asyncio.sleep(0)
+    assert not q.empty()
+    notice = q.get_nowait()
+    assert isinstance(notice, dict)
+    assert notice["_operational_notice"] is True
+    assert notice["status"] == "degraded"
+    assert notice["recoverable_via_replay"] is False
+
+    # Restore table and verify subsequent valid event still starts cleanly at sequence_number=1
+    Base.metadata.tables["debate_events"].create(bind=engine)
+    local_db = SessionFactory()
+    try:
+        user, sess, _ = _seed_user_and_session(local_db, "recover@example.com", "sess-fail-1", status="running")
+    finally:
+        local_db.close()
+
+    ok_ev = safe_publish_event(
+        "sess-fail-1",
+        EventType.DEBATE_COMPLETED,
+        {"ok": True},
+        publisher=pub,
+    )
+    assert ok_ev is not None
+    assert ok_ev.sequence_number == 1
+    hub.unsubscribe("sess-fail-1", q)
+    engine.dispose()

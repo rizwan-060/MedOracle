@@ -166,3 +166,97 @@ def test_langgraph_concordant_session_emits_no_fabricated_contradictions():
     assert EventType.CHALLENGE_SUBMITTED not in types
     assert EventType.DEBATE_COMPLETED in types
 
+
+@pytest.mark.parametrize(
+    "forbidden_key",
+    [
+        "chain_of_thought",
+        "raw_llm_prompt",
+        "system_prompt",
+        "private_reasoning",
+        "hidden_reasoning",
+    ],
+)
+def test_recursive_payload_sanitization_prohibited_keys_at_all_depths(forbidden_key: str):
+    """Reject prohibited keys at top-level, nested dicts, lists of dicts, and mixed structures."""
+    secret_val = "SECRET_VALUE_DO_NOT_LEAK"
+
+    # 1. Top-level
+    with pytest.raises(ValidationError) as exc_top:
+        DebateEvent(
+            session_id="s-rec",
+            sequence_number=1,
+            event_type=EventType.AGENT_CLAIM_SUBMITTED,
+            payload={forbidden_key: secret_val},
+        )
+    assert secret_val not in exc_top.value.errors()[0]["msg"]
+
+    # 2. Nested dictionary
+    with pytest.raises(ValidationError) as exc_nested:
+        DebateEvent(
+            session_id="s-rec",
+            sequence_number=1,
+            event_type=EventType.AGENT_CLAIM_SUBMITTED,
+            payload={"analysis": {"details": {forbidden_key: secret_val}}},
+        )
+    assert secret_val not in exc_nested.value.errors()[0]["msg"]
+
+    # 3. Dictionary inside a list
+    with pytest.raises(ValidationError) as exc_list:
+        DebateEvent(
+            session_id="s-rec",
+            sequence_number=1,
+            event_type=EventType.AGENT_CLAIM_SUBMITTED,
+            payload={"items": [{"ok": 1}, {forbidden_key: secret_val}]},
+        )
+    assert secret_val not in exc_list.value.errors()[0]["msg"]
+
+    # 4. Mixed nested dicts and lists
+    with pytest.raises(ValidationError) as exc_mixed:
+        DebateEvent(
+            session_id="s-rec",
+            sequence_number=1,
+            event_type=EventType.AGENT_CLAIM_SUBMITTED,
+            payload={"outer": [{"inner": [{"deep": {forbidden_key: secret_val}}]}]},
+        )
+    assert secret_val not in exc_mixed.value.errors()[0]["msg"]
+
+
+@pytest.mark.parametrize(
+    "variant_key",
+    [
+        "Chain_Of_Thought",
+        "chain-of-thought",
+        "chain of thought",
+        "RAW-LLM-PROMPT",
+        "System Prompt",
+        "Private-Reasoning",
+        "HIDDEN_REASONING",
+    ],
+)
+def test_recursive_payload_sanitization_case_and_separator_variations(variant_key: str):
+    """Ensure case and separator variations cannot bypass recursive sanitization."""
+    with pytest.raises(ValidationError):
+        DebateEvent(
+            session_id="s-var",
+            sequence_number=1,
+            event_type=EventType.AGENT_CLAIM_SUBMITTED,
+            payload={"nested": [{variant_key: "blocked"}]},
+        )
+
+
+def test_recursive_payload_sanitization_allows_legitimate_clinical_rationale():
+    """Preserve structured clinical evidence and physiological explanations."""
+    ev = DebateEvent(
+        session_id="s-ok",
+        sequence_number=1,
+        event_type=EventType.AGENT_CLAIM_SUBMITTED,
+        payload={
+            "clinical_rationale": "Elevated hs-troponin with exertional chest pain warrants ACS rule-out.",
+            "physiological_explanation": {"pathway": "myocardial_ischemia", "markers": ["troponin_i"]},
+            "evidence_summary": [{"source": "laboratory_agent", "confidence": 84.0}],
+        },
+    )
+    assert ev.payload["clinical_rationale"].startswith("Elevated hs-troponin")
+    assert ev.payload["physiological_explanation"]["pathway"] == "myocardial_ischemia"
+
