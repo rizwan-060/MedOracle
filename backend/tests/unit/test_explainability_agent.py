@@ -395,6 +395,25 @@ def test_unsupported_specialist_marks_partial_and_negative_evidence_semantics():
     assert neg_node.provenance["excludes_disease"] is False
     neg_edge = next(e for e in graph.edges if e.source == neg_node.id)
     assert neg_edge.relation_type == "contributes_to"
+    assert neg_edge.relation_type != "supports"
+
+    miss_node = next(n for n in graph.nodes if n.summary == "troponin_3h:missing")
+    miss_edge = next(e for e in graph.edges if e.source == miss_node.id)
+    assert miss_edge.relation_type == "derived_from"
+    assert miss_edge.relation_type != "supports"
+
+    # PII & raw clinical note keys rejected on POST
+    with pytest.raises(ValidationError):
+        ExplainabilityExportRequest(
+            session_id="sess-pii",
+            agent_outputs=[
+                {
+                    "agent_role": "Symptom Specialist",
+                    "findings": "Chest pain",
+                    "metadata": {"patient_name": "John Doe", "raw_clinical_notes": "Full chart"},
+                }
+            ],
+        )
 
     cons_node = next(n for n in graph.nodes if n.id == "consensus:verdict")
     assert cons_node.provenance["verification_mode"] == "client_supplied_unverified"

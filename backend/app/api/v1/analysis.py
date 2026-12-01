@@ -154,7 +154,13 @@ def get_session_reasoning_graph(
     # Re-verify current source hash in DB before committing so stale inputs cannot overwrite/persist.
     try:
         db.expire_all()
-        fresh_sess = db.query(AnalysisSession).filter(AnalysisSession.id == session_id).first()
+        fresh_sess = (
+            db.query(AnalysisSession)
+            .filter(AnalysisSession.id == session_id)
+            .with_for_update()
+            .first()
+        )
+        fresh_updated_at = fresh_sess.updated_at if fresh_sess is not None else None
         if fresh_sess is not None:
             fresh_outputs = [
                 {
@@ -175,7 +181,7 @@ def get_session_reasoning_graph(
                     "event_type": ev.event_type,
                 }
                 for ev in DebateEventRepository(db).list_events_after(session_id=fresh_sess.id, after_sequence=0, limit=500)
-                if ev.session_id == fresh_sess.id
+                if ev.session_id == fresh_sess.id and ev.event_type != "stream_degraded"
             ]
             fresh_hash = compute_source_hash(
                 agent_outputs=fresh_outputs,
@@ -207,9 +213,12 @@ def get_session_reasoning_graph(
             if observed_version is None
             else AnalysisSession.reasoning_graph_version == observed_version
         )
+        where_clauses = [AnalysisSession.id == session_id, hash_cond, ver_cond]
+        if fresh_updated_at is not None:
+            where_clauses.append(AnalysisSession.updated_at == fresh_updated_at)
         stmt = (
             update(AnalysisSession)
-            .where(AnalysisSession.id == session_id, hash_cond, ver_cond)
+            .where(*where_clauses)
             .values(
                 reasoning_graph=graph_payload,
                 reasoning_graph_version=REASONING_GRAPH_SCHEMA_VERSION,
@@ -217,7 +226,14 @@ def get_session_reasoning_graph(
                 reasoning_graph_updated_at=datetime.now(timezone.utc),
             )
         )
-        db.execute(stmt)
+        result = db.execute(stmt)
+        if getattr(result, "rowcount", 1) == 0:
+            db.rollback()
+            logger.warning(
+                "CAS update affected 0 rows for session %s; concurrent source update preserved",
+                session_id,
+            )
+            return graph
         db.commit()
     except Exception as exc:
         db.rollback()

@@ -320,3 +320,38 @@ def test_clinical_source_data_race_prevents_stale_persistence(client, db_session
     db_session.refresh(sess)
     assert sess.reasoning_graph_source_hash == res2.json()["source_hash"]
     assert "Updated high-urgency verdict V2." in res2.json()["narrative_summary"]
+
+
+def test_cas_update_rejects_source_change_between_requery_and_update(client, db_session, monkeypatch):
+    """If updated_at changes between re-query and CAS UPDATE, UPDATE matches 0 rows and skips persistence."""
+    from datetime import datetime, timedelta, timezone
+    from sqlalchemy import update as sa_update
+    from sqlalchemy.orm import Session as OrmSession
+    from sqlalchemy.sql.dml import Update
+
+    owner, sess, owner_token = _seed_user_and_session(db_session, "cas_gap@example.com", "sess-cas-gap-1")
+    orig_execute = OrmSession.execute
+    injected = {"done": False}
+
+    def _race_between_requery_and_update(self, stmt, *args, **kwargs):
+        if isinstance(stmt, Update) and not injected["done"]:
+            injected["done"] = True
+            # Simulate another writer bumping updated_at right before our CAS UPDATE executes
+            orig_execute(
+                self,
+                sa_update(AnalysisSession)
+                .where(AnalysisSession.id == sess.id)
+                .values(updated_at=datetime.now(timezone.utc) + timedelta(seconds=30)),
+            )
+        return orig_execute(self, stmt, *args, **kwargs)
+
+    monkeypatch.setattr(OrmSession, "execute", _race_between_requery_and_update)
+    res = client.get(
+        f"/api/v1/analysis/{sess.id}/reasoning-graph",
+        headers={"Authorization": f"Bearer {owner_token}"},
+    )
+    assert res.status_code == 200
+    monkeypatch.undo()
+
+    db_session.refresh(sess)
+    assert sess.reasoning_graph_source_hash is None
