@@ -676,3 +676,20 @@ def consensus_node(state: ClinicalAgentState) -> Dict[str, Any]:
             "warnings": ["Consensus resolution failed."],
             "status": "failed",
         }
+
+
+def explainability_node(state: ClinicalAgentState) -> Dict[str, Any]:
+    """Export Flutter graphview reasoning graph from Step 11 & Step 12 state (Step 13.1)."""
+    session_id = state.get("session_id")
+    logger.info("Executing explainability_node for session: %s", session_id)
+    try:
+        from app.agents.explainability_agent import ExplainabilityAgent
+
+        agent = ExplainabilityAgent()
+        graph = agent.build_from_graph_state(state)
+        return {"reasoning_graph": graph.model_dump(mode="json")}
+    except Exception as exc:
+        logger.error("explainability_node failed: %s", exc, exc_info=True)
+        return {
+            "warnings": [f"Explainability graph export failed: {str(exc)}"],
+        }

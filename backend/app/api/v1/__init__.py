@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter
 from app.api.v1.agents import router as agents_router
+from app.api.v1.analysis import router as analysis_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.consensus import router as consensus_router
 from app.api.v1.laboratory import router as laboratory_router
@@ -26,6 +27,7 @@ v1_router.include_router(predictions_router)
 v1_router.include_router(nlp_router)
 v1_router.include_router(llm_router)
 v1_router.include_router(agents_router)
+v1_router.include_router(analysis_router)
 v1_router.include_router(consensus_router)
 
 

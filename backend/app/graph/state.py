@@ -44,6 +44,9 @@ class ClinicalAgentState(TypedDict, total=False):
     consensus_resolution: Optional[Dict[str, Any]]
     audit_transcript: Optional[Dict[str, Any]]
 
+    # Explainable Reasoning Graph (Step 13.1)
+    reasoning_graph: Optional[Dict[str, Any]]
+
     # Workflow Status Tracking
     current_phase: str
     status: str
@@ -83,6 +86,7 @@ def create_initial_graph_state(
         "recalibration_result": None,
         "consensus_resolution": None,
         "audit_transcript": None,
+        "reasoning_graph": None,
         "agent_outputs": [],
         "errors": [],
         "warnings": [],

@@ -35,8 +35,12 @@ class GraphNode(BaseModel):
 
     id: str
     label: str
-    type: str  # "symptom", "history", "lab", "risk", "consensus"
-    confidence: Optional[float] = None
+    type: str  # "symptom", "history", "lab", "risk", "evidence", "contradiction", "claim", "consensus"
+    confidence: Optional[float] = Field(default=None, ge=0.0, le=100.0)
+    agent_role: Optional[str] = None
+    summary: Optional[str] = None
+    status: Optional[str] = None
+    metadata: Dict[str, Any] = Field(default_factory=dict)
 
 
 class GraphEdge(BaseModel):
@@ -44,15 +48,26 @@ class GraphEdge(BaseModel):
 
     source: str
     target: str
-    weight: Optional[float] = None
+    weight: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     label: Optional[str] = None
+    relation_type: str = "supports"  # "supports", "contradicts", "rebuts", "recalibrates", "synthesizes"
+    evidence_references: List[str] = Field(default_factory=list)
 
 
 class ReasoningGraphSchema(BaseModel):
-    """Complete reasoning graph with nodes and directed edges."""
+    """Complete reasoning graph with nodes and directed edges for Flutter graphview."""
 
+    session_id: Optional[str] = None
+    root_node_id: Optional[str] = None
     nodes: List[GraphNode]
     edges: List[GraphEdge]
+    narrative_summary: Optional[str] = None
+    epistemic_doubt_score: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    generated_at: Optional[datetime] = None
+    disclaimer: str = (
+        "MedOracle is a decision-support assistant and does not provide clinical diagnosis. "
+        "Consult a qualified healthcare professional."
+    )
 
 
 class AnalysisStartRequest(BaseModel):
@@ -318,3 +333,22 @@ class AnalysisSessionResponse(BaseModel):
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class ExplainabilityExportRequest(BaseModel):
+    """Standalone request payload to export a Flutter graphview reasoning graph (Step 13.1)."""
+
+    session_id: Optional[str] = None
+    agent_outputs: List[Dict[str, Any]] = Field(default_factory=list)
+    contradiction_result: Optional[Dict[str, Any]] = None
+    debate_transcript: Optional[Dict[str, Any]] = None
+    recalibration_result: Optional[Dict[str, Any]] = None
+    consensus_resolution: Optional[Dict[str, Any]] = None
+
+
+class ExplainabilityExportResponse(BaseModel):
+    """Response payload wrapping the exported ReasoningGraphSchema and telemetry."""
+
+    status: str = "success"
+    execution_time_ms: float
+    reasoning_graph: ReasoningGraphSchema
