@@ -237,6 +237,9 @@ class AnalysisSession(Base):
     disease_trajectory = Column(JSON, nullable=True)
     counterfactuals = Column(JSON, nullable=True)
     reasoning_graph = Column(JSON, nullable=True)
+    reasoning_graph_version = Column(String(20), nullable=True)
+    reasoning_graph_source_hash = Column(String(64), nullable=True)
+    reasoning_graph_updated_at = Column(DateTime(timezone=True), nullable=True)
     recommended_specialty = Column(String(100), nullable=True)
     doctor_recommendations = Column(JSON, default=list, nullable=False)  # Matched specialist referrals
     error_message = Column(Text, nullable=True)
