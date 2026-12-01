@@ -1,0 +1,230 @@
+"""Analysis & Explainability API endpoints (Step 13.1)."""
+
+from datetime import datetime, timezone
+import logging
+import time
+from typing import Any, Dict, List
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import or_, update
+from sqlalchemy.orm import Session
+
+from app.agents.explainability_agent import ExplainabilityAgent, compute_source_hash
+from app.core.security import get_current_user
+from app.database.models import AnalysisSession, PatientProfile, User
+from app.database.repositories import DebateEventRepository
+from app.database.session import get_db
+from app.schemas.analysis import (
+    REASONING_GRAPH_SCHEMA_VERSION,
+    ExplainabilityExportRequest,
+    ExplainabilityExportResponse,
+    ReasoningGraphSchema,
+)
+
+logger = logging.getLogger("api.analysis")
+router = APIRouter(prefix="/analysis", tags=["Analysis & Explainability"])
+
+
+@router.post(
+    "/explainability/export",
+    response_model=ExplainabilityExportResponse,
+    summary="Export a Flutter graphview clinical reasoning graph (Step 13.1)",
+)
+def export_reasoning_graph(
+    request: ExplainabilityExportRequest,
+    current_user: User = Depends(get_current_user),
+) -> ExplainabilityExportResponse:
+    """Export grounded specialist, evidence, contradiction, and consensus nodes/edges."""
+    t0 = time.perf_counter()
+    agent = ExplainabilityAgent()
+    graph = agent.export_reasoning_graph(
+        session_id=request.session_id,
+        agent_outputs=request.agent_outputs,
+        contradiction_result=request.contradiction_result,
+        debate_transcript=request.debate_transcript,
+        recalibration_result=request.recalibration_result,
+        consensus_resolution=request.consensus_resolution,
+        debate_event_refs=request.debate_event_refs,
+        verification_mode="client_supplied_unverified",
+    )
+    elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+    return ExplainabilityExportResponse(
+        status="success",
+        execution_time_ms=elapsed_ms,
+        reasoning_graph=graph,
+    )
+
+
+@router.get(
+    "/{session_id}/reasoning-graph",
+    response_model=ReasoningGraphSchema,
+    summary="Retrieve or generate the Flutter graphview reasoning graph for an AnalysisSession",
+)
+def get_session_reasoning_graph(
+    session_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ReasoningGraphSchema:
+    """Return fresh persisted reasoning_graph or compute & persist idempotently."""
+    profile = db.query(PatientProfile).filter(PatientProfile.user_id == current_user.id).first()
+    session_record = db.query(AnalysisSession).filter(AnalysisSession.id == session_id).first()
+    if (
+        session_record is None
+        or session_record.user_id != current_user.id
+        or (profile is not None and profile.user_id != session_record.user_id)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied or analysis session unavailable.",
+        )
+
+    serialized_outputs: List[Dict[str, Any]] = [
+        {
+            "agent_role": ao.agent_role,
+            "findings": ao.findings,
+            "confidence": ao.confidence,
+            "reasoning_chain": ao.reasoning_chain or [],
+            "evidence": ao.evidence or [],
+            "challenges": ao.challenges or [],
+        }
+        for ao in (session_record.agent_outputs or [])
+    ]
+
+    debate_summary = session_record.debate_summary or {}
+    contradiction_res = debate_summary.get("contradiction_result")
+    debate_tr = debate_summary.get("debate_transcript")
+    recal_res = debate_summary.get("recalibration_result")
+    consensus_verdict = session_record.consensus_verdict
+
+    event_rows = DebateEventRepository(db).list_events_after(
+        session_id=session_record.id, after_sequence=0, limit=500
+    )
+    event_refs = [
+        {
+            "event_id": ev.id,
+            "sequence_number": ev.sequence_number,
+            "event_type": ev.event_type,
+        }
+        for ev in event_rows
+    ]
+
+    clinical_ctx = {
+        "symptom_report_id": session_record.symptom_report_id,
+        "urgency_level": session_record.urgency_level,
+        "consensus_score": session_record.consensus_score,
+    }
+    expected_hash = compute_source_hash(
+        agent_outputs=serialized_outputs,
+        contradiction_result=contradiction_res,
+        debate_transcript=debate_tr,
+        recalibration_result=recal_res,
+        consensus_resolution=consensus_verdict,
+        debate_event_refs=event_refs,
+        clinical_context=clinical_ctx,
+    )
+
+    observed_hash = session_record.reasoning_graph_source_hash
+    observed_version = session_record.reasoning_graph_version
+
+    # Zero-write fast path when cached graph matches current schema version & source provenance
+    if (
+        isinstance(session_record.reasoning_graph, dict)
+        and session_record.reasoning_graph.get("nodes")
+        and observed_version == REASONING_GRAPH_SCHEMA_VERSION
+        and observed_hash == expected_hash
+    ):
+        try:
+            return ReasoningGraphSchema(**session_record.reasoning_graph)
+        except Exception as exc:
+            logger.warning("Invalid cached reasoning_graph for session %s; regenerating: %s", session_record.id, exc)
+
+    agent = ExplainabilityAgent()
+    graph = agent.export_reasoning_graph(
+        session_id=session_record.id,
+        agent_outputs=serialized_outputs,
+        contradiction_result=contradiction_res,
+        debate_transcript=debate_tr,
+        recalibration_result=recal_res,
+        consensus_resolution=consensus_verdict,
+        debate_event_refs=event_refs,
+    )
+    graph.source_hash = expected_hash
+    graph_payload = graph.model_dump(mode="json")
+
+    # Compare-And-Swap + Clinical Source-Data Race Guard:
+    # Re-verify current source hash in DB before committing so stale inputs cannot overwrite/persist.
+    try:
+        db.expire_all()
+        fresh_sess = db.query(AnalysisSession).filter(AnalysisSession.id == session_id).first()
+        if fresh_sess is not None:
+            fresh_outputs = [
+                {
+                    "agent_role": ao.agent_role,
+                    "findings": ao.findings,
+                    "confidence": ao.confidence,
+                    "reasoning_chain": ao.reasoning_chain or [],
+                    "evidence": ao.evidence or [],
+                    "challenges": ao.challenges or [],
+                }
+                for ao in (fresh_sess.agent_outputs or [])
+            ]
+            fresh_ds = fresh_sess.debate_summary or {}
+            fresh_events = [
+                {
+                    "event_id": ev.id,
+                    "sequence_number": ev.sequence_number,
+                    "event_type": ev.event_type,
+                }
+                for ev in DebateEventRepository(db).list_events_after(session_id=fresh_sess.id, after_sequence=0, limit=500)
+                if ev.session_id == fresh_sess.id
+            ]
+            fresh_hash = compute_source_hash(
+                agent_outputs=fresh_outputs,
+                contradiction_result=fresh_ds.get("contradiction_result"),
+                debate_transcript=fresh_ds.get("debate_transcript"),
+                recalibration_result=fresh_ds.get("recalibration_result"),
+                consensus_resolution=fresh_sess.consensus_verdict,
+                debate_event_refs=fresh_events,
+                clinical_context={
+                    "symptom_report_id": fresh_sess.symptom_report_id,
+                    "urgency_level": fresh_sess.urgency_level,
+                    "consensus_score": fresh_sess.consensus_score,
+                },
+            )
+            if fresh_hash != expected_hash:
+                logger.warning(
+                    "Clinical source data changed mid-flight for session %s; skipping stale graph persistence",
+                    session_id,
+                )
+                return graph
+
+        hash_cond = (
+            AnalysisSession.reasoning_graph_source_hash.is_(None)
+            if observed_hash is None
+            else AnalysisSession.reasoning_graph_source_hash == observed_hash
+        )
+        ver_cond = (
+            AnalysisSession.reasoning_graph_version.is_(None)
+            if observed_version is None
+            else AnalysisSession.reasoning_graph_version == observed_version
+        )
+        stmt = (
+            update(AnalysisSession)
+            .where(AnalysisSession.id == session_id, hash_cond, ver_cond)
+            .values(
+                reasoning_graph=graph_payload,
+                reasoning_graph_version=REASONING_GRAPH_SCHEMA_VERSION,
+                reasoning_graph_source_hash=expected_hash,
+                reasoning_graph_updated_at=datetime.now(timezone.utc),
+            )
+        )
+        db.execute(stmt)
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        logger.warning(
+            "Non-fatal reasoning_graph persistence failure for session %s: %s",
+            session_id,
+            exc,
+        )
+
+    return graph

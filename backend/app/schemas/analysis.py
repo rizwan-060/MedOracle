@@ -1,8 +1,41 @@
 """Analysis session, multi-agent debate, and reasoning graph Pydantic v2 schemas."""
 
+from collections import deque
 from datetime import datetime
+import math
+import re
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from app.schemas.debate_events import _find_forbidden_keys
+
+REASONING_GRAPH_SCHEMA_VERSION = "1.0.0"
+_GRAPH_SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+$")
+
+ALLOWED_NODE_TYPES = frozenset({
+    "symptom",
+    "history",
+    "lab",
+    "risk",
+    "evidence",
+    "contradiction",
+    "claim",
+    "minority_opinion",
+    "safety_warning",
+    "consensus",
+})
+
+ALLOWED_RELATION_TYPES = frozenset({
+    "supports",
+    "contradicts",
+    "derived_from",
+    "contributes_to",
+    "challenged_by",
+    "resolved_by",
+    "rebuts",
+    "recalibrates",
+    "synthesizes",
+})
 
 
 class AgentOutputResponse(BaseModel):
@@ -33,26 +66,157 @@ class ConsensusVerdictSchema(BaseModel):
 class GraphNode(BaseModel):
     """Reasoning graph node formatted for Flutter graphview."""
 
-    id: str
+    id: str = Field(..., min_length=1)
     label: str
-    type: str  # "symptom", "history", "lab", "risk", "consensus"
-    confidence: Optional[float] = None
+    type: str
+    confidence: Optional[float] = Field(default=None, ge=0.0, le=100.0)
+    confidence_source: Optional[str] = None
+    agent_role: Optional[str] = None
+    summary: Optional[str] = None
+    status: Optional[str] = None
+    provenance: Dict[str, Any] = Field(default_factory=dict)
+    metadata: Dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("type")
+    @classmethod
+    def validate_node_type(cls, value: str) -> str:
+        if value not in ALLOWED_NODE_TYPES:
+            raise ValueError(f"Unsupported graph node type '{value}'")
+        return value
+
+    @field_validator("confidence")
+    @classmethod
+    def validate_finite_confidence(cls, value: Optional[float]) -> Optional[float]:
+        if value is not None and not math.isfinite(value):
+            raise ValueError("Node confidence must be finite")
+        return value
 
 
 class GraphEdge(BaseModel):
     """Reasoning graph directed connection."""
 
-    source: str
-    target: str
-    weight: Optional[float] = None
+    id: Optional[str] = None
+    source: str = Field(..., min_length=1)
+    target: str = Field(..., min_length=1)
+    weight: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     label: Optional[str] = None
+    relation_type: str = "supports"
+    evidence_references: List[str] = Field(default_factory=list)
+    derivation_rule: Optional[str] = None
+
+    @field_validator("relation_type")
+    @classmethod
+    def validate_relation_type(cls, value: str) -> str:
+        if value not in ALLOWED_RELATION_TYPES:
+            raise ValueError(f"Unsupported graph relation_type '{value}'")
+        return value
+
+    @field_validator("weight")
+    @classmethod
+    def validate_finite_weight(cls, value: Optional[float]) -> Optional[float]:
+        if value is not None and not math.isfinite(value):
+            raise ValueError("Edge weight must be finite")
+        return value
 
 
 class ReasoningGraphSchema(BaseModel):
-    """Complete reasoning graph with nodes and directed edges."""
+    """Complete reasoning graph (validated DAG) with nodes and directed edges for Flutter graphview."""
 
+    schema_version: str = Field(default=REASONING_GRAPH_SCHEMA_VERSION)
+    graph_status: str = Field(default="complete")  # "complete", "partial", "failed"
+    session_id: Optional[str] = None
+    source_hash: Optional[str] = None
+    root_node_id: Optional[str] = None
     nodes: List[GraphNode]
     edges: List[GraphEdge]
+    debate_event_refs: List[Dict[str, Any]] = Field(default_factory=list)
+    narrative_summary: Optional[str] = None
+    epistemic_doubt_score: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    generated_at: Optional[datetime] = None
+    disclaimer: str = (
+        "MedOracle is a decision-support assistant and does not provide clinical diagnosis. "
+        "Consult a qualified healthcare professional."
+    )
+
+    @field_validator("schema_version")
+    @classmethod
+    def validate_schema_version(cls, value: str) -> str:
+        if not _GRAPH_SEMVER_RE.match(value) or not value.startswith("1."):
+            raise ValueError(f"Incompatible reasoning graph schema_version '{value}'; expected 1.x.x")
+        return value
+
+    @field_validator("epistemic_doubt_score")
+    @classmethod
+    def validate_finite_doubt(cls, value: Optional[float]) -> Optional[float]:
+        if value is not None and not math.isfinite(value):
+            raise ValueError("epistemic_doubt_score must be finite")
+        return value
+
+    @model_validator(mode="after")
+    def validate_dag_integrity(self) -> "ReasoningGraphSchema":
+        node_ids: set[str] = set()
+        for node in self.nodes:
+            if node.id in node_ids:
+                raise ValueError(f"Duplicate graph node id: '{node.id}'")
+            node_ids.add(node.id)
+            if _find_forbidden_keys(node.metadata) or _find_forbidden_keys(node.provenance):
+                raise ValueError("Graph node contains forbidden private reasoning keys")
+
+        if self.root_node_id is not None and self.nodes and self.root_node_id not in node_ids:
+            raise ValueError(f"Declared root_node_id '{self.root_node_id}' does not exist in nodes")
+
+        edge_ids: set[str] = set()
+        adj: Dict[str, List[str]] = {nid: [] for nid in node_ids}
+        rev_adj: Dict[str, List[str]] = {nid: [] for nid in node_ids}
+        in_degree: Dict[str, int] = {nid: 0 for nid in node_ids}
+
+        for idx, edge in enumerate(self.edges):
+            if edge.source not in node_ids:
+                raise ValueError(f"Dangling edge source '{edge.source}' not found in nodes")
+            if edge.target not in node_ids:
+                raise ValueError(f"Dangling edge target '{edge.target}' not found in nodes")
+            if edge.source == edge.target:
+                raise ValueError(f"Self-loop edge detected on '{edge.source}'")
+            eid = edge.id or f"edge:{idx}:{edge.source}->{edge.target}:{edge.relation_type}"
+            if eid in edge_ids:
+                raise ValueError(f"Duplicate graph edge id: '{eid}'")
+            edge_ids.add(eid)
+            edge.id = eid
+            adj[edge.source].append(edge.target)
+            rev_adj[edge.target].append(edge.source)
+            in_degree[edge.target] += 1
+
+        # Kahn's topological sort to prove DAG acyclicity
+        queue = deque([nid for nid, deg in in_degree.items() if deg == 0])
+        visited = 0
+        while queue:
+            curr = queue.popleft()
+            visited += 1
+            for nxt in adj[curr]:
+                in_degree[nxt] -= 1
+                if in_degree[nxt] == 0:
+                    queue.append(nxt)
+        if visited != len(node_ids):
+            raise ValueError("Reasoning graph contains a cycle and violates DAG acyclicity")
+
+        # Complete-graph connectivity & terminal sink invariant
+        if self.graph_status == "complete" and self.nodes:
+            if not self.root_node_id:
+                raise ValueError("Complete reasoning graph must declare root_node_id")
+            if adj[self.root_node_id]:
+                raise ValueError("Terminal root_node_id cannot have outgoing edges")
+            reachable: set[str] = {self.root_node_id}
+            bfs = deque([self.root_node_id])
+            while bfs:
+                curr = bfs.popleft()
+                for prev_node in rev_adj[curr]:
+                    if prev_node not in reachable:
+                        reachable.add(prev_node)
+                        bfs.append(prev_node)
+            if len(reachable) != len(node_ids):
+                orphans = sorted(node_ids - reachable)
+                raise ValueError(f"Complete reasoning graph has disconnected orphan nodes: {orphans}")
+        return self
 
 
 class AnalysisStartRequest(BaseModel):
@@ -318,3 +482,67 @@ class AnalysisSessionResponse(BaseModel):
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+_SENSITIVE_TEXT_MARKERS = (
+    "traceback (most recent call last)",
+    "system_prompt:",
+    "raw_llm_prompt:",
+    "chain_of_thought:",
+)
+
+
+def _contains_sensitive_text(obj: Any) -> bool:
+    """Detect embedded stack traces or prompt dumps in string values."""
+    stack: list[Any] = [obj]
+    while stack:
+        curr = stack.pop()
+        if isinstance(curr, str):
+            low = curr.lower()
+            if any(m in low for m in _SENSITIVE_TEXT_MARKERS):
+                return True
+        elif isinstance(curr, dict):
+            stack.extend(curr.values())
+        elif isinstance(curr, (list, tuple)):
+            stack.extend(curr)
+    return False
+
+
+class ExplainabilityExportRequest(BaseModel):
+    """Standalone request payload to export a Flutter graphview reasoning graph (Step 13.1)."""
+
+    session_id: Optional[str] = None
+    agent_outputs: List[Dict[str, Any]] = Field(default_factory=list, max_length=20)
+    contradiction_result: Optional[Dict[str, Any]] = None
+    debate_transcript: Optional[Dict[str, Any]] = None
+    recalibration_result: Optional[Dict[str, Any]] = None
+    consensus_resolution: Optional[Dict[str, Any]] = None
+    debate_event_refs: List[Dict[str, Any]] = Field(default_factory=list, max_length=500)
+
+    @model_validator(mode="after")
+    def validate_no_private_reasoning(self) -> "ExplainabilityExportRequest":
+        for section in (
+            self.agent_outputs,
+            self.contradiction_result,
+            self.debate_transcript,
+            self.recalibration_result,
+            self.consensus_resolution,
+            self.debate_event_refs,
+        ):
+            if section is not None:
+                forbidden = _find_forbidden_keys(section)
+                if forbidden:
+                    raise ValueError(
+                        f"Export request contains forbidden internal reasoning keys: {sorted(forbidden)}"
+                    )
+                if _contains_sensitive_text(section):
+                    raise ValueError("Export request contains disallowed debug or prompt text")
+        return self
+
+
+class ExplainabilityExportResponse(BaseModel):
+    """Response payload wrapping the exported ReasoningGraphSchema and telemetry."""
+
+    status: str = "success"
+    execution_time_ms: float
+    reasoning_graph: ReasoningGraphSchema
