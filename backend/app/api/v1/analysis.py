@@ -44,6 +44,7 @@ def export_reasoning_graph(
         recalibration_result=request.recalibration_result,
         consensus_resolution=request.consensus_resolution,
         debate_event_refs=request.debate_event_refs,
+        verification_mode="client_supplied_unverified",
     )
     elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
     return ExplainabilityExportResponse(
@@ -149,8 +150,53 @@ def get_session_reasoning_graph(
     graph.source_hash = expected_hash
     graph_payload = graph.model_dump(mode="json")
 
-    # Compare-And-Swap conditional UPDATE prevents an older concurrent read from overwriting a newer graph
+    # Compare-And-Swap + Clinical Source-Data Race Guard:
+    # Re-verify current source hash in DB before committing so stale inputs cannot overwrite/persist.
     try:
+        db.expire_all()
+        fresh_sess = db.query(AnalysisSession).filter(AnalysisSession.id == session_id).first()
+        if fresh_sess is not None:
+            fresh_outputs = [
+                {
+                    "agent_role": ao.agent_role,
+                    "findings": ao.findings,
+                    "confidence": ao.confidence,
+                    "reasoning_chain": ao.reasoning_chain or [],
+                    "evidence": ao.evidence or [],
+                    "challenges": ao.challenges or [],
+                }
+                for ao in (fresh_sess.agent_outputs or [])
+            ]
+            fresh_ds = fresh_sess.debate_summary or {}
+            fresh_events = [
+                {
+                    "event_id": ev.id,
+                    "sequence_number": ev.sequence_number,
+                    "event_type": ev.event_type,
+                }
+                for ev in DebateEventRepository(db).list_events_after(session_id=fresh_sess.id, after_sequence=0, limit=500)
+                if ev.session_id == fresh_sess.id
+            ]
+            fresh_hash = compute_source_hash(
+                agent_outputs=fresh_outputs,
+                contradiction_result=fresh_ds.get("contradiction_result"),
+                debate_transcript=fresh_ds.get("debate_transcript"),
+                recalibration_result=fresh_ds.get("recalibration_result"),
+                consensus_resolution=fresh_sess.consensus_verdict,
+                debate_event_refs=fresh_events,
+                clinical_context={
+                    "symptom_report_id": fresh_sess.symptom_report_id,
+                    "urgency_level": fresh_sess.urgency_level,
+                    "consensus_score": fresh_sess.consensus_score,
+                },
+            )
+            if fresh_hash != expected_hash:
+                logger.warning(
+                    "Clinical source data changed mid-flight for session %s; skipping stale graph persistence",
+                    session_id,
+                )
+                return graph
+
         hash_cond = (
             AnalysisSession.reasoning_graph_source_hash.is_(None)
             if observed_hash is None
@@ -163,7 +209,7 @@ def get_session_reasoning_graph(
         )
         stmt = (
             update(AnalysisSession)
-            .where(AnalysisSession.id == session_record.id, hash_cond, ver_cond)
+            .where(AnalysisSession.id == session_id, hash_cond, ver_cond)
             .values(
                 reasoning_graph=graph_payload,
                 reasoning_graph_version=REASONING_GRAPH_SCHEMA_VERSION,
@@ -177,7 +223,7 @@ def get_session_reasoning_graph(
         db.rollback()
         logger.warning(
             "Non-fatal reasoning_graph persistence failure for session %s: %s",
-            session_record.id,
+            session_id,
             exc,
         )
 

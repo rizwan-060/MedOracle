@@ -484,6 +484,30 @@ class AnalysisSessionResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+_SENSITIVE_TEXT_MARKERS = (
+    "traceback (most recent call last)",
+    "system_prompt:",
+    "raw_llm_prompt:",
+    "chain_of_thought:",
+)
+
+
+def _contains_sensitive_text(obj: Any) -> bool:
+    """Detect embedded stack traces or prompt dumps in string values."""
+    stack: list[Any] = [obj]
+    while stack:
+        curr = stack.pop()
+        if isinstance(curr, str):
+            low = curr.lower()
+            if any(m in low for m in _SENSITIVE_TEXT_MARKERS):
+                return True
+        elif isinstance(curr, dict):
+            stack.extend(curr.values())
+        elif isinstance(curr, (list, tuple)):
+            stack.extend(curr)
+    return False
+
+
 class ExplainabilityExportRequest(BaseModel):
     """Standalone request payload to export a Flutter graphview reasoning graph (Step 13.1)."""
 
@@ -511,6 +535,8 @@ class ExplainabilityExportRequest(BaseModel):
                     raise ValueError(
                         f"Export request contains forbidden internal reasoning keys: {sorted(forbidden)}"
                     )
+                if _contains_sensitive_text(section):
+                    raise ValueError("Export request contains disallowed debug or prompt text")
         return self
 
 

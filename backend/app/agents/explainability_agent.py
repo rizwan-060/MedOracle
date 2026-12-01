@@ -57,10 +57,11 @@ def _short_hash(text: str) -> str:
 def _classify_evidence_state(ev_text: str) -> Tuple[str, str]:
     """Classify evidence state (present, negative, missing, unavailable, invalid, uncertain) without conflation."""
     lower = ev_text.strip().lower()
-    for state in ("missing", "unavailable", "invalid", "uncertain", "negative"):
+    for state in ("missing", "unavailable", "invalid", "uncertain"):
         if f":{state}" in lower or f"({state})" in lower or lower.startswith(f"{state}_") or f" {state}" in lower:
-            rel = "derived_from" if state in ("missing", "unavailable", "invalid", "uncertain") else "supports"
-            return state, rel
+            return state, "derived_from"
+    if ":negative" in lower or "(negative)" in lower or lower.startswith("negative_") or " negative" in lower:
+        return "negative", "contributes_to"
     return "present", "supports"
 
 
@@ -153,6 +154,7 @@ class ExplainabilityAgent(BaseClinicalAgent):
         recalibration_result: Optional[Dict[str, Any]] = None,
         consensus_resolution: Optional[Dict[str, Any]] = None,
         debate_event_refs: Optional[List[Dict[str, Any]]] = None,
+        verification_mode: str = "verified_session",
     ) -> ReasoningGraphSchema:
         """Build a deterministic, grounded, cycle-free ReasoningGraphSchema."""
         nodes_by_id: Dict[str, GraphNode] = {}
@@ -180,6 +182,7 @@ class ExplainabilityAgent(BaseClinicalAgent):
                 edges.append(edge)
 
         specialist_node_ids: List[str] = []
+        unsupported_specialists: List[str] = []
         risk_node_id: Optional[str] = None
 
         # 1. Specialist agent nodes & grounded evidence nodes (Step 11)
@@ -191,6 +194,11 @@ class ExplainabilityAgent(BaseClinicalAgent):
             node_id = f"agent:{_slugify(role)}"
             conf = _clamp_confidence(raw_out.get("confidence"))
             findings = str(raw_out.get("findings") or "").strip()
+            raw_evidence = [str(ev_item).strip() for ev_item in (raw_out.get("evidence") or []) if str(ev_item).strip()]
+            has_grounded_evidence = any(_classify_evidence_state(ev)[0] in ("present", "negative") for ev in raw_evidence)
+            if node_type != "risk" and not has_grounded_evidence:
+                unsupported_specialists.append(node_id)
+
             _add_node(
                 GraphNode(
                     id=node_id,
@@ -200,8 +208,12 @@ class ExplainabilityAgent(BaseClinicalAgent):
                     confidence_source="specialist_agent" if conf is not None else "unavailable",
                     agent_role=role,
                     summary=findings[:280] if findings else None,
-                    status="completed",
-                    provenance={"source_type": "specialist_output", "agent_role": role},
+                    status="completed" if (node_type == "risk" or has_grounded_evidence) else "unsupported_no_evidence",
+                    provenance={
+                        "source_type": "specialist_output",
+                        "agent_role": role,
+                        "evidence_backed": has_grounded_evidence,
+                    },
                     metadata={
                         "reasoning_steps": len(raw_out.get("reasoning_chain") or []),
                         "challenge_count": len(raw_out.get("challenges") or []),
@@ -212,10 +224,7 @@ class ExplainabilityAgent(BaseClinicalAgent):
             if node_type == "risk":
                 risk_node_id = node_id
 
-            for ev_item in raw_out.get("evidence") or []:
-                ev_text = str(ev_item).strip()
-                if not ev_text:
-                    continue
+            for ev_text in raw_evidence:
                 ev_state, ev_rel = _classify_evidence_state(ev_text)
                 ev_id = f"evidence:{_slugify(ev_text)}_{_short_hash(ev_text)}"
                 _add_node(
@@ -231,6 +240,7 @@ class ExplainabilityAgent(BaseClinicalAgent):
                             "source_type": "patient_evidence",
                             "evidence_key": ev_text,
                             "evidence_state": ev_state,
+                            "excludes_disease": False,
                         },
                     )
                 )
@@ -238,7 +248,7 @@ class ExplainabilityAgent(BaseClinicalAgent):
                     GraphEdge(
                         source=ev_id,
                         target=node_id,
-                        weight=1.0 if ev_state in ("present", "negative") else 0.35,
+                        weight=1.0 if ev_state == "present" else (0.75 if ev_state == "negative" else 0.25),
                         label=f"evidence_{ev_state}",
                         relation_type=ev_rel,
                         evidence_references=[ev_text],
@@ -464,7 +474,15 @@ class ExplainabilityAgent(BaseClinicalAgent):
             or "Multi-agent clinical decision-support synthesis."
         )
         verdict_status = str(res.get("overall_outcome") or res.get("overall_urgency") or "synthesized")
-        event_refs = list(debate_event_refs or [])
+        event_refs = [
+            {
+                "event_id": str(ev.get("event_id", "")),
+                "sequence_number": ev.get("sequence_number"),
+                "event_type": str(ev.get("event_type", "")),
+            }
+            for ev in (debate_event_refs or [])
+            if isinstance(ev, dict) and ev.get("event_id")
+        ]
         _add_node(
             GraphNode(
                 id=consensus_id,
@@ -476,9 +494,11 @@ class ExplainabilityAgent(BaseClinicalAgent):
                 status=verdict_status,
                 provenance={
                     "source_type": "consensus_resolution",
+                    "verification_mode": verification_mode,
                     "transcript_id": audit_tr.get("transcript_id"),
                     "canonical_transcript_hash": audit_tr.get("canonical_transcript_hash"),
                     "debate_event_count": len(event_refs),
+                    "unsupported_specialist_count": len(unsupported_specialists),
                 },
                 metadata={
                     "overall_outcome": res.get("overall_outcome"),
@@ -569,7 +589,7 @@ class ExplainabilityAgent(BaseClinicalAgent):
             consensus_resolution=consensus_resolution,
             debate_event_refs=event_refs,
         )
-        graph_status = "complete" if (specialist_node_ids and res) else "partial"
+        graph_status = "complete" if (specialist_node_ids and res and not unsupported_specialists) else "partial"
         narrative = self._build_narrative(
             specialist_count=len(specialist_node_ids),
             contradiction_count=len(contradictions),

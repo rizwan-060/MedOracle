@@ -355,3 +355,60 @@ def test_graph_connectivity_non_finite_types_and_collision_resistance():
     assert h1 != h3
     assert h1 != "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 
+
+def test_unsupported_specialist_marks_partial_and_negative_evidence_semantics():
+    """Verify unsupported conclusions yield partial graph, negative evidence is distinct, and debug text is blocked."""
+    import pytest
+    from pydantic import ValidationError
+    from app.schemas.analysis import ExplainabilityExportRequest
+
+    agent = ExplainabilityAgent()
+    graph = agent.export_reasoning_graph(
+        session_id="sess-gap-23",
+        agent_outputs=[
+            {
+                "agent_role": "Symptom Specialist",
+                "findings": "Chest pain reported without cited evidence.",
+                "confidence": 75.0,
+                "evidence": [],
+            },
+            {
+                "agent_role": "Laboratory Specialist",
+                "findings": "Initial troponin negative; missing 3h repeat.",
+                "confidence": 65.0,
+                "evidence": ["troponin_i:negative", "troponin_3h:missing"],
+            },
+        ],
+        consensus_resolution={
+            "overall_outcome": "partial_consensus",
+            "resolution_summary": "Serial testing needed.",
+        },
+        verification_mode="client_supplied_unverified",
+    )
+
+    assert graph.graph_status == "partial"
+    sym_node = next(n for n in graph.nodes if n.type == "symptom")
+    assert sym_node.status == "unsupported_no_evidence"
+    assert sym_node.provenance["evidence_backed"] is False
+
+    neg_node = next(n for n in graph.nodes if n.summary == "troponin_i:negative")
+    assert neg_node.provenance["excludes_disease"] is False
+    neg_edge = next(e for e in graph.edges if e.source == neg_node.id)
+    assert neg_edge.relation_type == "contributes_to"
+
+    cons_node = next(n for n in graph.nodes if n.id == "consensus:verdict")
+    assert cons_node.provenance["verification_mode"] == "client_supplied_unverified"
+    assert cons_node.provenance["unsupported_specialist_count"] == 1
+
+    # Embedded traceback/prompt text rejected on POST
+    with pytest.raises(ValidationError):
+        ExplainabilityExportRequest(
+            session_id="sess-leak",
+            agent_outputs=[
+                {
+                    "agent_role": "Symptom Specialist",
+                    "findings": "Traceback (most recent call last): leaked stack",
+                }
+            ],
+        )
+

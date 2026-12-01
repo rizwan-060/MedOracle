@@ -271,3 +271,52 @@ def test_concurrent_get_and_stale_overwrite_prevention_and_invalid_cache_recover
         res_list = list(pool.map(lambda _: _call(), range(4)))
     hashes = {r.reasoning_graph.source_hash for r in res_list}
     assert len(hashes) == 1
+
+
+def test_clinical_source_data_race_prevents_stale_persistence(client, db_session, monkeypatch):
+    """If clinical source data changes mid-flight, stale graph must NOT be persisted to DB."""
+    from sqlalchemy import update as sa_update
+    from app.agents.explainability_agent import ExplainabilityAgent
+
+    owner, sess, owner_token = _seed_user_and_session(db_session, "race_rg@example.com", "sess-race-1")
+    orig_export = ExplainabilityAgent.export_reasoning_graph
+    mutated = {"done": False}
+
+    def _racy_export(self, *args, **kwargs):
+        graph = orig_export(self, *args, **kwargs)
+        if not mutated["done"]:
+            mutated["done"] = True
+            # Simulate concurrent clinical source update while graph generation was in-flight
+            db_session.execute(
+                sa_update(AnalysisSession)
+                .where(AnalysisSession.id == sess.id)
+                .values(
+                    consensus_verdict={
+                        "overall_outcome": "consensus_reached",
+                        "resolution_summary": "Updated high-urgency verdict V2.",
+                    }
+                )
+            )
+            db_session.commit()
+        return graph
+
+    monkeypatch.setattr(ExplainabilityAgent, "export_reasoning_graph", _racy_export)
+    res1 = client.get(
+        f"/api/v1/analysis/{sess.id}/reasoning-graph",
+        headers={"Authorization": f"Bearer {owner_token}"},
+    )
+    assert res1.status_code == 200
+    db_session.refresh(sess)
+    # Stale V1 graph was NOT persisted because clinical source data changed mid-flight
+    assert sess.reasoning_graph_source_hash is None
+
+    # Subsequent GET generates and persists the authoritative V2 graph
+    monkeypatch.undo()
+    res2 = client.get(
+        f"/api/v1/analysis/{sess.id}/reasoning-graph",
+        headers={"Authorization": f"Bearer {owner_token}"},
+    )
+    assert res2.status_code == 200
+    db_session.refresh(sess)
+    assert sess.reasoning_graph_source_hash == res2.json()["source_hash"]
+    assert "Updated high-urgency verdict V2." in res2.json()["narrative_summary"]
