@@ -121,3 +121,86 @@ def test_session_reasoning_graph_tenant_isolation_and_persistence(client, db_ses
     db_session.refresh(sess)
     assert isinstance(sess.reasoning_graph, dict)
     assert sess.reasoning_graph["root_node_id"] == "consensus:verdict"
+    assert sess.reasoning_graph_version == "1.0.0"
+    assert sess.reasoning_graph_source_hash == data["source_hash"]
+
+
+def test_explainability_stale_graph_invalidation_and_private_reasoning_rejection(client, db_session):
+    """Verify stale schema/source_hash triggers recompute and private reasoning keys are rejected on POST."""
+    from app.database.models import DebateEventRecord
+
+    owner, sess, owner_token = _seed_user_and_session(db_session, "stale_rg@example.com", "sess-stale-1")
+    db_session.add(
+        DebateEventRecord(
+            id="ev-rg-1",
+            session_id=sess.id,
+            sequence_number=1,
+            event_type="debate_started",
+            status="info",
+            payload={"mode": "full"},
+            evidence_references=[],
+            event_metadata={},
+        )
+    )
+    # Seed stale older-version graph
+    sess.reasoning_graph = {"nodes": [{"id": "old", "label": "Old", "type": "consensus"}], "edges": []}
+    sess.reasoning_graph_version = "0.9.0"
+    sess.reasoning_graph_source_hash = "stale_hash"
+    db_session.commit()
+
+    res = client.get(
+        f"/api/v1/analysis/{sess.id}/reasoning-graph",
+        headers={"Authorization": f"Bearer {owner_token}"},
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["schema_version"] == "1.0.0"
+    assert body["root_node_id"] == "consensus:verdict"
+    assert len(body["debate_event_refs"]) == 1
+    assert body["debate_event_refs"][0]["event_id"] == "ev-rg-1"
+
+    # Private reasoning rejected on POST
+    bad_res = client.post(
+        "/api/v1/analysis/explainability/export",
+        json={
+            "session_id": "sess-bad-1",
+            "agent_outputs": [{"agent_role": "Symptom", "findings": "x", "chain_of_thought": "secret"}],
+        },
+        headers={"Authorization": f"Bearer {owner_token}"},
+    )
+    assert bad_res.status_code == 422
+
+
+def test_alembic_migration_003_reasoning_graph_metadata_upgrade_and_downgrade(tmp_path, monkeypatch):
+    """Verify Alembic migration 003_reasoning_graph_metadata upgrades and downgrades cleanly."""
+    from pathlib import Path
+    from alembic import command
+    from alembic.config import Config
+    from sqlalchemy import create_engine, inspect
+    from app.core.config import get_settings
+
+    db_file = tmp_path / "alembic_003.sqlite"
+    db_url = f"sqlite:///{db_file}"
+    monkeypatch.setenv("DATABASE_URL", db_url)
+    get_settings.cache_clear()
+
+    backend_dir = Path(__file__).resolve().parents[2]
+    cfg = Config(str(backend_dir / "alembic.ini"))
+    cfg.set_main_option("script_location", str(backend_dir / "migrations"))
+    cfg.set_main_option("sqlalchemy.url", db_url)
+
+    try:
+        command.upgrade(cfg, "head")
+        eng = create_engine(db_url)
+        cols = {c["name"] for c in inspect(eng).get_columns("analysis_sessions")}
+        assert {"reasoning_graph_version", "reasoning_graph_source_hash", "reasoning_graph_updated_at"}.issubset(cols)
+        eng.dispose()
+
+        command.downgrade(cfg, "002_debate_events")
+        eng2 = create_engine(db_url)
+        cols2 = {c["name"] for c in inspect(eng2).get_columns("analysis_sessions")}
+        assert "reasoning_graph_version" not in cols2
+        assert "reasoning_graph_source_hash" not in cols2
+        eng2.dispose()
+    finally:
+        get_settings.cache_clear()

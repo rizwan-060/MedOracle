@@ -94,7 +94,7 @@ def test_explainability_agent_exports_full_flutter_graphview_dag():
     assert {"symptom", "lab", "risk", "evidence", "contradiction", "claim", "consensus"}.issubset(node_types)
 
     relation_types = {e.relation_type for e in graph.edges}
-    assert {"supports", "contradicts", "rebuts", "recalibrates", "synthesizes"}.issubset(relation_types)
+    assert {"supports", "contradicts", "rebuts", "derived_from", "contributes_to", "synthesizes"}.issubset(relation_types)
 
     node_ids = {n.id for n in graph.nodes}
     for edge in graph.edges:
@@ -142,4 +142,132 @@ def test_langgraph_pipeline_populates_reasoning_graph_without_breaking_phase():
     assert rg["root_node_id"] == "consensus:verdict"
     assert len(rg["nodes"]) > 0
     assert len(rg["edges"]) > 0
+
+
+def test_reasoning_graph_rejects_dangling_duplicates_cycles_and_bad_versions():
+    """Prove DAG invariants: reject dangling edges, duplicate IDs, cycles, self-loops, and bad versions."""
+    import pytest
+    from pydantic import ValidationError
+    from app.schemas.analysis import GraphEdge, GraphNode
+
+    n1 = GraphNode(id="n1", label="N1", type="symptom")
+    n2 = GraphNode(id="n2", label="N2", type="consensus")
+
+    # Duplicate node ID
+    with pytest.raises(ValidationError):
+        ReasoningGraphSchema(nodes=[n1, n1], edges=[])
+
+    # Dangling edge
+    with pytest.raises(ValidationError):
+        ReasoningGraphSchema(nodes=[n1], edges=[GraphEdge(source="n1", target="missing")])
+
+    # Self-loop
+    with pytest.raises(ValidationError):
+        ReasoningGraphSchema(nodes=[n1], edges=[GraphEdge(source="n1", target="n1")])
+
+    # Cycle n1 -> n2 -> n1
+    with pytest.raises(ValidationError):
+        ReasoningGraphSchema(
+            nodes=[n1, n2],
+            edges=[
+                GraphEdge(id="e1", source="n1", target="n2"),
+                GraphEdge(id="e2", source="n2", target="n1"),
+            ],
+        )
+
+    # Duplicate edge ID
+    with pytest.raises(ValidationError):
+        ReasoningGraphSchema(
+            nodes=[n1, n2],
+            edges=[
+                GraphEdge(id="dup", source="n1", target="n2"),
+                GraphEdge(id="dup", source="n1", target="n2", relation_type="contributes_to"),
+            ],
+        )
+
+    # Invalid root_node_id
+    with pytest.raises(ValidationError):
+        ReasoningGraphSchema(root_node_id="not_in_nodes", nodes=[n1], edges=[])
+
+    # Incompatible schema_version
+    with pytest.raises(ValidationError):
+        ReasoningGraphSchema(schema_version="2.0.0", nodes=[n1], edges=[])
+
+
+def test_explainability_preserves_missing_confidence_minority_and_safety_warnings():
+    """Ensure missing confidence stays None (never 0.0), and minority/safety nodes are preserved."""
+    agent = ExplainabilityAgent()
+    graph = agent.export_reasoning_graph(
+        session_id="sess-uncert-1",
+        agent_outputs=[
+            {
+                "agent_role": "Medical History Specialist",
+                "findings": "History unavailable.",
+                "confidence": None,
+                "evidence": [],
+            }
+        ],
+        consensus_resolution={
+            "overall_outcome": "partial_consensus",
+            "resolution_summary": "Partial consensus with preserved minority dissent and safety override.",
+            "global_epistemic_doubt_score": 0.42,
+            "claim_resolutions": [
+                {
+                    "claim_id": "cl_min_1",
+                    "agent_role": "Symptom Specialist",
+                    "claim_text": "Consider unstable angina despite initial normal troponin.",
+                    "resolution_outcome": "minority_opinion_preserved",
+                    "final_confidence": 68.0,
+                }
+            ],
+            "clinical_safety_warnings": [
+                {
+                    "warning_id": "ACS_SERIAL_TROPONIN",
+                    "severity": "critical",
+                    "message": "Serial troponin required before ACS rule-out.",
+                }
+            ],
+            "audit_transcript": {
+                "transcript_id": "tr-1",
+                "canonical_transcript_hash": "abc123",
+            },
+        },
+        debate_event_refs=[{"event_id": "ev-1", "sequence_number": 1, "event_type": "debate_started"}],
+    )
+
+    hist_node = next(n for n in graph.nodes if n.type == "history")
+    assert hist_node.confidence is None
+    assert hist_node.confidence_source == "unavailable"
+    assert any(n.type == "minority_opinion" for n in graph.nodes)
+    assert any(n.type == "safety_warning" for n in graph.nodes)
+    cons_node = next(n for n in graph.nodes if n.id == "consensus:verdict")
+    assert cons_node.provenance["transcript_id"] == "tr-1"
+    assert cons_node.provenance["debate_event_count"] == 1
+    assert len(graph.debate_event_refs) == 1
+
+
+def test_explainability_node_failure_isolation_and_specialist_only_path(monkeypatch):
+    """Verify explainability_node failure does not crash clinical verdict and include_consensus=False works."""
+    from app.graph import nodes as graph_nodes
+    from app.agents import explainability_agent as exp_mod
+
+    state_no_cons = create_initial_graph_state(
+        session_id="sess-nocons-1",
+        patient_demographics={"age": 45, "sex": "female"},
+        symptoms_data={"symptoms": ["fatigue"], "severity": 3},
+        provider="mock",
+        use_cache=False,
+    )
+    res_no_cons = run_clinical_graph(state_no_cons, include_consensus=False)
+    assert res_no_cons["current_phase"] == "risk_prediction_completed"
+    assert res_no_cons["reasoning_graph"] is None
+
+    def _boom(self, state):
+        raise RuntimeError("simulated graph failure")
+
+    monkeypatch.setattr(exp_mod.ExplainabilityAgent, "build_from_graph_state", _boom)
+    out = graph_nodes.explainability_node({"session_id": "sess-err-1"})
+    assert out["reasoning_graph"]["graph_status"] == "failed"
+    assert out["reasoning_graph"]["nodes"] == []
+    assert "Explainability graph export failed" in out["warnings"][0]
 

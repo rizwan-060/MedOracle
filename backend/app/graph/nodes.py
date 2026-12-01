@@ -691,5 +691,13 @@ def explainability_node(state: ClinicalAgentState) -> Dict[str, Any]:
     except Exception as exc:
         logger.error("explainability_node failed: %s", exc, exc_info=True)
         return {
+            "reasoning_graph": {
+                "schema_version": "1.0.0",
+                "graph_status": "failed",
+                "session_id": session_id,
+                "nodes": [],
+                "edges": [],
+                "narrative_summary": f"Explainability graph export failed: {type(exc).__name__}",
+            },
             "warnings": [f"Explainability graph export failed: {str(exc)}"],
         }
