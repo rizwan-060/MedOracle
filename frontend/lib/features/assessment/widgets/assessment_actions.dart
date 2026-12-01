@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
-import '../../../core/theme/app_text_styles.dart';
 
-/// Primary action button adhering to AGENTS.md (fixed height 56.0, radius 12.0).
+/// Primary maroon gradient action pill (design: v8 CTA button).
 class AssessmentPrimaryAction extends StatelessWidget {
   const AssessmentPrimaryAction({
     super.key,
@@ -20,29 +19,40 @@ class AssessmentPrimaryAction extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12.0),
+        borderRadius: BorderRadius.circular(999),
         child: Container(
-          height: 56.0,
+          height: 48,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: AppColors.cta,
-            borderRadius: BorderRadius.circular(12.0),
+            gradient: const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: <Color>[
+                AppColors.primaryMaroon,
+                AppColors.primaryMaroon,
+                AppColors.maroonDark,
+              ],
+              stops: <double>[0.0, 0.55, 1.0],
+            ),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: AppColors.cardSurface.withValues(alpha: 0.22),
+            ),
             boxShadow: <BoxShadow>[
               BoxShadow(
-                color: AppColors.cta.withValues(alpha: 0.35),
-                blurRadius: 18,
-                spreadRadius: -4,
-                offset: const Offset(0, 8),
+                color: AppColors.primaryMaroon.withValues(alpha: 0.45),
+                blurRadius: 22,
+                spreadRadius: -8,
+                offset: const Offset(0, 10),
               ),
             ],
           ),
           child: Text(
             label,
-            style: AppTextStyles.lexend(
-              fontSize: 16.0,
+            style: const TextStyle(
+              fontSize: 16,
               fontWeight: FontWeight.w700,
-              color: Colors.white,
-              letterSpacing: 0.2,
+              color: AppColors.cardSurface,
             ),
           ),
         ),
@@ -51,7 +61,7 @@ class AssessmentPrimaryAction extends StatelessWidget {
   }
 }
 
-/// Secondary outline button beneath the CTA (fixed height 56.0, radius 12.0).
+/// Secondary glass pill beneath the CTA (design: "Done").
 class AssessmentDonePill extends StatelessWidget {
   const AssessmentDonePill({
     super.key,
@@ -68,17 +78,17 @@ class AssessmentDonePill extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12.0),
+        borderRadius: BorderRadius.circular(999),
         child: Container(
-          height: 56.0,
+          height: 44,
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: AppColors.cardSurface,
-            borderRadius: BorderRadius.circular(12.0),
-            border: Border.all(color: AppColors.borderSubtle, width: 1.5),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: AppColors.borderSubtle),
             boxShadow: <BoxShadow>[
               BoxShadow(
-                color: AppColors.textPrimary.withValues(alpha: 0.04),
+                color: AppColors.textPrimary.withValues(alpha: 0.06),
                 blurRadius: 8,
                 offset: const Offset(0, 2),
               ),
@@ -86,10 +96,10 @@ class AssessmentDonePill extends StatelessWidget {
           ),
           child: Text(
             label,
-            style: AppTextStyles.lexend(
-              fontSize: 14.0,
-              fontWeight: FontWeight.w600,
-              color: AppColors.textPrimary,
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: AppColors.primaryMaroon,
             ),
           ),
         ),

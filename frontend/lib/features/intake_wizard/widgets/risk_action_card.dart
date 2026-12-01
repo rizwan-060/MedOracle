@@ -24,7 +24,7 @@ class RiskActionCard extends StatelessWidget {
       padding: EdgeInsets.all(compact ? 12 : 16),
       decoration: BoxDecoration(
         color: AppColors.cardSurface,
-        borderRadius: BorderRadius.circular(12.0),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppColors.refCardRing),
         boxShadow: <BoxShadow>[
           BoxShadow(

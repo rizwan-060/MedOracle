@@ -192,7 +192,7 @@ abstract final class AppTextStyles {
     height: 38 / 30,
     fontWeight: FontWeight.w800,
     fontVariations: <FontVariation>[FontVariation('wght', 800)],
-    color: AppColors.headerText,
+    color: AppColors.refInk,
   );
 
   /// Serif italic accent inside the results headline (38 / 38 / 400).
@@ -203,7 +203,7 @@ abstract final class AppTextStyles {
     height: 38 / 38,
     fontStyle: FontStyle.italic,
     fontWeight: FontWeight.w400,
-    color: AppColors.headerText,
+    color: AppColors.refInk,
   );
 
   /// Body copy under a results headline (15 / 22 / 500).
@@ -223,7 +223,7 @@ abstract final class AppTextStyles {
     height: 26 / 20,
     fontWeight: FontWeight.w800,
     fontVariations: <FontVariation>[FontVariation('wght', 800)],
-    color: AppColors.headerText,
+    color: AppColors.refInk,
   );
 
   /// Chip / pill label (13 / 18 / 600).
@@ -233,7 +233,7 @@ abstract final class AppTextStyles {
     height: 18 / 13,
     fontWeight: FontWeight.w600,
     fontVariations: <FontVariation>[FontVariation('wght', 600)],
-    color: AppColors.textPrimary,
+    color: AppColors.refInk,
   );
 
   /// Label above a value inside a detail tile (12 / 16 / 600).
@@ -249,11 +249,11 @@ abstract final class AppTextStyles {
   /// Value inside a detail tile (22 / 28 / 800).
   static const TextStyle statValue = TextStyle(
     fontFamily: fontFamily,
-    fontSize: 28,
+    fontSize: 22,
     height: 28 / 22,
     fontWeight: FontWeight.w800,
     fontVariations: <FontVariation>[FontVariation('wght', 800)],
-    color: AppColors.headerText,
+    color: AppColors.refInk,
   );
 
   /// Large headline metric (32 / 38 / 800).
@@ -263,7 +263,7 @@ abstract final class AppTextStyles {
     height: 38 / 32,
     fontWeight: FontWeight.w800,
     fontVariations: <FontVariation>[FontVariation('wght', 800)],
-    color: AppColors.headerText,
+    color: AppColors.refInk,
   );
 
   /// Caption next to a headline metric (13 / 18 / 600).
@@ -283,7 +283,7 @@ abstract final class AppTextStyles {
     height: 22 / 15,
     fontWeight: FontWeight.w600,
     fontVariations: <FontVariation>[FontVariation('wght', 600)],
-    color: AppColors.textPrimary,
+    color: AppColors.refInk,
   );
 
   /// `Completed` status label (12 / 16 / 700).
@@ -333,7 +333,7 @@ abstract final class AppTextStyles {
   /// Dashboard greeting next to the avatar (22 / 28 / 800).
   static const TextStyle dashboardGreeting = TextStyle(
     fontFamily: fontFamily,
-    fontSize: 28,
+    fontSize: 22,
     height: 28 / 22,
     fontWeight: FontWeight.w800,
     fontVariations: <FontVariation>[FontVariation('wght', 800)],
@@ -531,191 +531,4 @@ abstract final class AppTextStyles {
     fontVariations: <FontVariation>[FontVariation('wght', 800)],
     color: AppColors.textPrimary,
   );
-
-  // ---------------------------------------------------------------------------
-  // Lifestyle simulation
-  // ---------------------------------------------------------------------------
-
-  /// Title of the simulation header band (28 / 34 / 800).
-  static const TextStyle simulationTitle = TextStyle(
-    fontFamily: fontFamily,
-    fontSize: 28,
-    height: 34 / 28,
-    fontWeight: FontWeight.w800,
-    fontVariations: <FontVariation>[FontVariation('wght', 800)],
-    letterSpacing: -0.02 * 28,
-    color: AppColors.onPlum,
-  );
-
-  /// Subtitle of the simulation header band (15 / 22 / 500).
-  static const TextStyle simulationSubtitle = TextStyle(
-    fontFamily: fontFamily,
-    fontSize: 15,
-    height: 22 / 15,
-    fontWeight: FontWeight.w500,
-    fontVariations: <FontVariation>[FontVariation('wght', 500)],
-    color: AppColors.refBandSubtitle,
-  );
-
-  /// Status line of the simulation header band (13 / 18 / 700).
-  static const TextStyle simulationBandStatus = TextStyle(
-    fontFamily: fontFamily,
-    fontSize: 13,
-    height: 18 / 13,
-    fontWeight: FontWeight.w700,
-    fontVariations: <FontVariation>[FontVariation('wght', 700)],
-    color: AppColors.refBandStatus,
-  );
-
-  /// Label above the baseline risk number (14 / 20 / 700).
-  static const TextStyle simulationBaselineLabel = TextStyle(
-    fontFamily: fontFamily,
-    fontSize: 14,
-    height: 20 / 14,
-    fontWeight: FontWeight.w700,
-    fontVariations: <FontVariation>[FontVariation('wght', 700)],
-    color: AppColors.textMuted,
-  );
-
-  /// Baseline risk number (56 / 60 / 800).
-  static const TextStyle simulationBaselineValue = TextStyle(
-    fontFamily: fontFamily,
-    fontSize: 56,
-    height: 60 / 56,
-    fontWeight: FontWeight.w800,
-    fontVariations: <FontVariation>[FontVariation('wght', 800)],
-    letterSpacing: -0.03 * 56,
-    color: AppColors.textPrimary,
-  );
-
-  /// Unit next to the baseline risk number (18 / 24 / 600).
-  static const TextStyle simulationBaselineUnit = TextStyle(
-    fontFamily: fontFamily,
-    fontSize: 18,
-    height: 24 / 18,
-    fontWeight: FontWeight.w600,
-    fontVariations: <FontVariation>[FontVariation('wght', 600)],
-    color: AppColors.textMuted,
-  );
-
-  /// Title of a what-if control row (16 / 22 / 700).
-  static const TextStyle simulationControlTitle = TextStyle(
-    fontFamily: fontFamily,
-    fontSize: 16,
-    height: 22 / 16,
-    fontWeight: FontWeight.w700,
-    fontVariations: <FontVariation>[FontVariation('wght', 700)],
-    color: AppColors.textPrimary,
-  );
-
-  /// Read-out of a what-if control row (16 / 22 / 800).
-  static const TextStyle simulationControlValue = TextStyle(
-    fontFamily: fontFamily,
-    fontSize: 16,
-    height: 22 / 16,
-    fontWeight: FontWeight.w800,
-    fontVariations: <FontVariation>[FontVariation('wght', 800)],
-    color: AppColors.refControlAccent,
-    fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
-  );
-
-  /// Hint under a what-if control title (13 / 18 / 500).
-  static const TextStyle simulationControlHint = TextStyle(
-    fontFamily: fontFamily,
-    fontSize: 13,
-    height: 18 / 13,
-    fontWeight: FontWeight.w500,
-    fontVariations: <FontVariation>[FontVariation('wght', 500)],
-    color: AppColors.textMuted,
-  );
-
-  /// End-of-scale labels under a slider (12 / 16 / 600).
-  static const TextStyle simulationScaleLabel = TextStyle(
-    fontFamily: fontFamily,
-    fontSize: 12,
-    height: 16 / 12,
-    fontWeight: FontWeight.w600,
-    fontVariations: <FontVariation>[FontVariation('wght', 600)],
-    color: AppColors.textMuted,
-  );
-
-  /// Label of the simulated risk bar (13 / 18 / 700).
-  static const TextStyle simulationBarLabel = TextStyle(
-    fontFamily: fontFamily,
-    fontSize: 13,
-    height: 18 / 13,
-    fontWeight: FontWeight.w700,
-    fontVariations: <FontVariation>[FontVariation('wght', 700)],
-    color: AppColors.textMuted,
-  );
-
-  /// Simulated risk number (40 / 44 / 800).
-  static const TextStyle simulationBarValue = TextStyle(
-    fontFamily: fontFamily,
-    fontSize: 40,
-    height: 44 / 40,
-    fontWeight: FontWeight.w800,
-    fontVariations: <FontVariation>[FontVariation('wght', 800)],
-    letterSpacing: -0.03 * 40,
-    color: AppColors.textPrimary,
-    fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
-  );
-
-  /// Unit next to the simulated risk number (14 / 20 / 600).
-  static const TextStyle simulationBarUnit = TextStyle(
-    fontFamily: fontFamily,
-    fontSize: 14,
-    height: 20 / 14,
-    fontWeight: FontWeight.w600,
-    fontVariations: <FontVariation>[FontVariation('wght', 600)],
-    color: AppColors.textMuted,
-  );
-
-  /// Text of the delta pill (14 / 20 / 800).
-  static const TextStyle simulationDeltaLabel = TextStyle(
-    fontFamily: fontFamily,
-    fontSize: 14,
-    height: 20 / 14,
-    fontWeight: FontWeight.w800,
-    fontVariations: <FontVariation>[FontVariation('wght', 800)],
-    color: AppColors.refAutosaveTick,
-  );
-
-  // ---------------------------------------------------------------------------
-  // Design System Typography (Instrument Serif & Lexend)
-  // ---------------------------------------------------------------------------
-
-  /// Header font: Instrument Serif
-  static TextStyle instrumentSerif({
-    double fontSize = 28,
-    FontWeight fontWeight = FontWeight.w600,
-    Color color = AppColors.headerText,
-    double height = 1.2,
-    double letterSpacing = -0.5,
-  }) {
-    return GoogleFonts.instrumentSerif(
-      fontSize: fontSize,
-      fontWeight: fontWeight,
-      color: color,
-      height: height,
-      letterSpacing: letterSpacing,
-    );
-  }
-
-  /// Lexend font for body, inputs, buttons, and captions
-  static TextStyle lexend({
-    double fontSize = 14,
-    FontWeight fontWeight = FontWeight.w400,
-    Color color = AppColors.textPrimary,
-    double? height,
-    double? letterSpacing,
-  }) {
-    return GoogleFonts.lexend(
-      fontSize: fontSize,
-      fontWeight: fontWeight,
-      color: color,
-      height: height,
-      letterSpacing: letterSpacing,
-    );
-  }
 }

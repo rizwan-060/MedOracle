@@ -30,8 +30,8 @@ class AssessmentTopBar extends StatelessWidget {
             child: Center(
               child: BrandLogo(
                 fill: AppColors.cardSurface,
-                stroke: AppColors.headerText,
-                textColor: AppColors.textPrimary,
+                stroke: AppColors.refPlum,
+                textColor: AppColors.refInk,
               ),
             ),
           ),

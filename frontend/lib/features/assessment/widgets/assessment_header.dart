@@ -23,7 +23,7 @@ class AssessmentHeader extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: <Color>[AppColors.headerBg, AppColors.headerBg],
+          colors: <Color>[AppColors.primaryMaroon, AppColors.maroonDark],
         ),
         borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
       ),

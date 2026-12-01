@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../features/assessment/screens/assessment_main_finding_screen.dart';
-import '../../features/auth/screens/auth_screen.dart';
 import '../../features/dashboard/screens/home_dashboard_screen.dart';
 import '../../features/doctors/screens/doctor_recommendation_screen.dart';
 import '../../features/intake_wizard/screens/clinical_status_screen.dart';
@@ -12,7 +10,7 @@ import '../../features/intake_wizard/screens/medications_family_screen.dart';
 import '../../features/intake_wizard/screens/review_confirm_screen.dart';
 import '../../features/intake_wizard/screens/risk_trajectory_screen.dart';
 import '../../features/intake_wizard/screens/symptoms_screen.dart';
-import '../../features/onboarding/screens/onboarding_screen.dart';
+import '../../features/assessment/screens/assessment_main_finding_screen.dart';
 import '../../features/profile/screens/profile_screen.dart';
 import '../../features/simulation/screens/simulate_lifestyle_screen.dart';
 import '../../features/splash/screens/splash_screen.dart';
@@ -20,30 +18,21 @@ import 'route_names.dart';
 
 /// Application router.
 ///
-/// Splash at `'/'` transitions to Onboarding at `'/onboarding'`, followed by
-/// Auth at `'/auth'` and Home Dashboard at `'/dashboard'`.
+/// The intake flow is a linear 5-step wizard; each step is its own route so the
+/// navigation stack survives back/forward gestures and deep links.
 ///
-/// Intake wizard:
-/// ```text
-/// /dashboard         --Start New Assessment-->  /intake/step-1
-/// /intake/step-1     --Next-->                 /intake/step-2a
-/// /intake/step-2a    --Next-->                 /intake/step-2b
-/// /intake/step-2b    --Next-->                 /intake/step-3
-/// /intake/step-3     --Next-->                 /intake/step-4
-/// /intake/step-4     --Next-->                 /intake/step-5
-/// /intake/step-5     --Submit Assessment-->    /results/reports
-/// ```
+/// Submitting the wizard hands over to the results flow, which is wired the
+/// same way:
 ///
-/// Results & exploration:
 /// ```text
-/// /results/reports   --View trajectory-->      /results/trajectory
-/// /results/reports   --AI Reasoning-->         /results/reasoning
-/// /results/reports   --Done / Close-->         /dashboard
-/// /results/reasoning --Back to results-->      /results/reports
-/// /results/reasoning --View trajectory-->      /results/trajectory
-/// /results/trajectory--Back to results-->      /results/reports
-/// /results/care-finder--Back-->                /results/reports or /dashboard
-/// /results/simulate  --Close / Save-->         /dashboard
+/// /home              --Start New Assessment-->  /intake/step-1
+/// /intake/step-5  --Submit Assessment-->  /results/reports
+/// /results/reports --How sure we are-->      /results/reasoning
+/// /results/reports --View risk trajectory--> /results/trajectory
+/// /results/reasoning --View risk trajectory--> /results/trajectory
+/// /results/trajectory --Find a cardiologist--> /results/care-finder
+/// /results/*        --Back to results-->      /results/reports
+/// /results/reports --Done / Close-->          /home
 /// ```
 GoRouter createAppRouter() {
   return GoRouter(
@@ -55,6 +44,15 @@ GoRouter createAppRouter() {
         builder: (BuildContext context, GoRouterState state) =>
             const SplashScreen(),
       ),
+
+      // --- Home hub -----------------------------------------------------------
+      GoRoute(
+        path: RouteNames.home,
+        builder: (BuildContext context, GoRouterState state) =>
+            const HomeDashboardScreen(),
+      ),
+
+      // --- Intake wizard ----------------------------------------------------
       GoRoute(
         path: RouteNames.onboarding,
         builder: (BuildContext context, GoRouterState state) =>
@@ -125,7 +123,7 @@ GoRouter createAppRouter() {
             AssessmentMainFindingScreen(
           onTrajectoryAction: () => context.push(RouteNames.resultsTrajectory),
           onReasoningAction: () => context.push(RouteNames.resultsReasoning),
-          onClose: () => context.go(RouteNames.dashboard),
+          onClose: () => context.go(RouteNames.home),
         ),
       ),
       GoRoute(
@@ -141,6 +139,7 @@ GoRouter createAppRouter() {
         path: RouteNames.resultsTrajectory,
         builder: (BuildContext context, GoRouterState state) =>
             RiskTrajectoryScreen(
+          onPrimaryAction: () => context.push(RouteNames.resultsCareFinder),
           onSecondaryAction: () => context.go(RouteNames.resultsReports),
           onClose: () => context.go(RouteNames.resultsReports),
         ),
@@ -149,22 +148,7 @@ GoRouter createAppRouter() {
         path: RouteNames.resultsCareFinder,
         builder: (BuildContext context, GoRouterState state) =>
             DoctorRecommendationScreen(
-          backLabel: context.canPop() ? 'Back' : 'Back to Dashboard',
-          onBack: () {
-            if (context.canPop()) {
-              context.pop();
-            } else {
-              context.go(RouteNames.dashboard);
-            }
-          },
-        ),
-      ),
-      GoRoute(
-        path: RouteNames.resultsSimulate,
-        builder: (BuildContext context, GoRouterState state) =>
-            SimulateLifestyleScreen(
-          onClose: () => context.go(RouteNames.dashboard),
-          onSaveActionPlan: () => context.go(RouteNames.dashboard),
+          onBack: () => context.go(RouteNames.resultsTrajectory),
         ),
       ),
     ],

@@ -44,11 +44,7 @@ class DashboardHeaderBar extends StatelessWidget {
                       greeting,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.instrumentSerif(
-                        fontSize: 28.0,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.headerText,
-                      ),
+                      style: AppTextStyles.dashboardGreeting,
                     ),
                   ),
                 ],

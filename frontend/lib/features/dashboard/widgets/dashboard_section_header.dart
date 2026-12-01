@@ -36,11 +36,7 @@ class DashboardSectionHeader extends StatelessWidget {
           Expanded(
             child: Text(
               title,
-              style: AppTextStyles.instrumentSerif(
-                fontSize: 24.0,
-                fontWeight: FontWeight.w600,
-                color: AppColors.headerText,
-              ),
+              style: AppTextStyles.dashboardSectionTitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),

@@ -90,7 +90,7 @@ class ReasoningMapChart extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               decoration: BoxDecoration(
                 gradient: AppColors.ctaGradient,
-                borderRadius: BorderRadius.circular(12.0),
+                borderRadius: BorderRadius.circular(14),
               ),
               child: Column(
                 children: <Widget>[

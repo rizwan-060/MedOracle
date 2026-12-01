@@ -3,8 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 
-/// White card used for the numbered sections of the results screens,
-/// adhering strictly to AGENTS.md standards (radius 12.0, AppColors.borderSubtle).
+/// White card used for the numbered sections of the results screens.
 ///
 /// [emphasized] reproduces the highlighted variant of the design reference:
 /// a heavier outline plus two soft radial accents.
@@ -19,7 +18,7 @@ class AssessmentSectionCard extends StatelessWidget {
     this.emphasized = false,
   });
 
-  /// Number rendered inside the badge, e.g. `1`.
+  /// Number rendered inside the plum badge, e.g. `1`.
   final String stepNumber;
 
   /// Section title, e.g. `Visual reasoning map`.
@@ -43,16 +42,16 @@ class AssessmentSectionCard extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppColors.cardSurface,
-        borderRadius: BorderRadius.circular(12.0),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: emphasized ? AppColors.cta : AppColors.borderSubtle,
-          width: emphasized ? 1.5 : 1.0,
+          color: emphasized ? AppColors.refSubtitle : AppColors.refCardRing,
+          width: emphasized ? 2 : 1,
         ),
-        boxShadow: const <BoxShadow>[
+        boxShadow: <BoxShadow>[
           BoxShadow(
             color: AppColors.refCardShadow,
-            blurRadius: 8,
-            offset: Offset(0, 2),
+            blurRadius: emphasized ? 14 : 8,
+            offset: Offset(0, emphasized ? 4 : 2),
           ),
         ],
       ),
@@ -67,7 +66,7 @@ class AssessmentSectionCard extends StatelessWidget {
                 height: 28,
                 alignment: Alignment.center,
                 decoration: const BoxDecoration(
-                  color: AppColors.headerBg,
+                  color: AppColors.refPlum,
                   shape: BoxShape.circle,
                 ),
                 child: Text(
@@ -86,15 +85,7 @@ class AssessmentSectionCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    Text(
-                      title,
-                      style: AppTextStyles.instrumentSerif(
-                        fontSize: 24.0,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.headerText,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
+                    Text(title, style: AppTextStyles.sectionTitle),
                     Text(subtitle, style: AppTextStyles.sectionSubtitle),
                   ],
                 ),
@@ -124,7 +115,7 @@ class _RadialAccentBackground extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ClipRRect(
-      borderRadius: BorderRadius.circular(12.0),
+      borderRadius: BorderRadius.circular(16),
       child: Stack(
         children: <Widget>[
           Positioned.fill(
