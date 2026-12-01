@@ -26,7 +26,7 @@ class DoubtRaisedCard extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
             color: AppColors.amberSurface,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(12.0),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -74,7 +74,7 @@ class DoubtRaisedCard extends StatelessWidget {
           child: IgnorePointer(
             child: CustomPaint(
               painter: const DashedBorderPainter(
-                radius: 14,
+                radius: 12.0,
                 color: AppColors.amberWarning,
                 strokeWidth: 1.5,
               ),
@@ -110,7 +110,7 @@ class RuledOutCard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         color: AppColors.greenSurface,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12.0),
         border: Border.all(color: AppColors.mutedGreen, width: 1.5),
       ),
       child: Column(

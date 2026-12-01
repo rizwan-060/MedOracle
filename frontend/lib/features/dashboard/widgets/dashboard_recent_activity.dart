@@ -27,7 +27,7 @@ class DashboardRecentActivity extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: AppColors.cardSurface,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(12.0),
         boxShadow: <BoxShadow>[
           BoxShadow(
             color: AppColors.dustyTaupe.withValues(alpha: 0.45),
@@ -43,7 +43,7 @@ class DashboardRecentActivity extends StatelessWidget {
         ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(12.0),
         child: Column(
           children: <Widget>[
             for (int index = 0; index < assessments.length; index++)

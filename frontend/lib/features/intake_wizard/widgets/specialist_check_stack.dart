@@ -104,7 +104,7 @@ class _CheckCard extends StatelessWidget {
           end: Alignment.bottomCenter,
           colors: <Color>[AppColors.cardSurface, AppColors.canvasBackground],
         ),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12.0),
         border: Border.all(color: AppColors.refCardRing),
         boxShadow: <BoxShadow>[
           BoxShadow(

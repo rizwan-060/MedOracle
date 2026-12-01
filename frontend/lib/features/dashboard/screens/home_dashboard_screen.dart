@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/routing/route_names.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../simulation/models/simulation_models.dart';
+import '../../simulation/providers/simulation_providers.dart';
 import '../models/dashboard_models.dart';
 import '../providers/dashboard_providers.dart';
 import '../widgets/dashboard_bottom_nav.dart';
@@ -20,9 +22,10 @@ import '../widgets/dashboard_section_header.dart';
 /// through `go_router`:
 ///
 /// ```text
-/// /home --Start New Assessment--> /intake/step-1   (Profile)
-/// /home --View Full Report------> /results/reports
-/// /home --Find Specialists------> /results/care-finder
+/// /dashboard --Start New Assessment--> /intake/step-1   (Profile)
+/// /dashboard --View Full Report------> /results/reports
+/// /dashboard --Find Specialists------> /results/care-finder
+/// /dashboard --Simulate Lifestyle----> /results/simulate
 /// ```
 class HomeDashboardScreen extends ConsumerWidget {
   const HomeDashboardScreen({super.key});
@@ -35,6 +38,27 @@ class HomeDashboardScreen extends ConsumerWidget {
         ref.watch(recentAssessmentsProvider);
     final bool hasUnreadNotifications =
         ref.watch(dashboardNotificationBadgeProvider);
+
+    // Confirms an action plan saved from the lifestyle simulation. The plan is
+    // consumed straight away so the confirmation is only shown once.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!context.mounted) {
+        return;
+      }
+      final SavedActionPlan? plan = ref.read(savedActionPlanProvider);
+      if (plan == null) {
+        return;
+      }
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(plan.headline),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      ref.read(savedActionPlanProvider.notifier).take();
+    });
 
     return Scaffold(
       backgroundColor: AppColors.canvasBackground,
@@ -66,7 +90,7 @@ class HomeDashboardScreen extends ConsumerWidget {
                         result: result,
                         onViewReport: () => _openResults(context),
                       ),
-                      const SizedBox(height: 28),
+                      const SizedBox(height: 24.0),
                       const DashboardSectionHeader(title: 'Quick actions'),
                       DashboardPrimaryActionCard(
                         icon: DashboardIconType.assessment,
@@ -74,7 +98,7 @@ class HomeDashboardScreen extends ConsumerWidget {
                         subtitle: 'Begin a new health check',
                         onTap: () => _startNewAssessment(context),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 16.0),
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
@@ -83,13 +107,10 @@ class HomeDashboardScreen extends ConsumerWidget {
                               icon: DashboardIconType.lifestyle,
                               title: 'Simulate Lifestyle',
                               subtitle: 'See how habits lower risk',
-                              onTap: () => _showUnavailable(
-                                context,
-                                'Lifestyle simulation is not available yet.',
-                              ),
+                              onTap: () => _openSimulation(context),
                             ),
                           ),
-                          const SizedBox(width: 12),
+                          const SizedBox(width: 16.0),
                           Expanded(
                             child: DashboardCompactActionCard(
                               icon: DashboardIconType.specialist,
@@ -100,7 +121,7 @@ class HomeDashboardScreen extends ConsumerWidget {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 28),
+                      const SizedBox(height: 24.0),
                       DashboardSectionHeader(
                         title: 'Recent assessments',
                         actionLabel: 'See all',
@@ -147,7 +168,12 @@ class HomeDashboardScreen extends ConsumerWidget {
 
   /// Opens the care finder with the specialists near the user.
   void _openCareFinder(BuildContext context) {
-    context.go(RouteNames.resultsCareFinder);
+    context.push(RouteNames.resultsCareFinder);
+  }
+
+  /// Opens the lifestyle simulation.
+  void _openSimulation(BuildContext context) {
+    context.push(RouteNames.resultsSimulate);
   }
 
   /// Routes a bottom navigation tap to the matching destination.
@@ -157,7 +183,7 @@ class HomeDashboardScreen extends ConsumerWidget {
   ) {
     switch (destination) {
       case DashboardDestination.home:
-        context.go(RouteNames.home);
+        context.go(RouteNames.dashboard);
       case DashboardDestination.history:
         _showUnavailable(context, 'The assessment history is not available yet.');
       case DashboardDestination.doctors:

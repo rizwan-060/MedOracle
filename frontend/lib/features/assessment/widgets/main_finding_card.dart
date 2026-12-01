@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_text_styles.dart';
 import '../widgets/confidence_ring.dart';
 
-/// Primary "Main finding" summary card (design: v8 Step 6A card 1).
-///
-/// Carries the urgency pill, the flagged condition, the consensus
-/// confidence ring and the plain-language summary.
+/// Primary "Main finding" summary card adhering to AGENTS.md tokens
+/// (Radius 12.0, AppColors.borderSubtle, Instrument Serif header, Lexend body).
 class MainFindingCard extends StatelessWidget {
   const MainFindingCard({
     super.key,
@@ -20,12 +19,7 @@ class MainFindingCard extends StatelessWidget {
         'disease. We recommend an in-person check-up with a specialist soon.',
   });
 
-  /// Opens the explainable-AI screen (wired by the router).
-  ///
-  /// The confidence block is the way in to "How our AI reached this result";
-  /// when the callback is null the block renders as plain text.
   final VoidCallback? onReasoningTap;
-
   final String condition;
   final String urgencyLabel;
   final double confidence;
@@ -37,13 +31,11 @@ class MainFindingCard extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppColors.cardSurface,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12.0),
+        border: Border.all(color: AppColors.borderSubtle, width: 1.5),
         boxShadow: <BoxShadow>[
           BoxShadow(
-            color: AppColors.textPrimary.withValues(alpha: 0.22),
-          ),
-          BoxShadow(
-            color: AppColors.textPrimary.withValues(alpha: 0.06),
+            color: AppColors.textPrimary.withValues(alpha: 0.04),
             blurRadius: 8,
             offset: const Offset(0, 2),
           ),
@@ -54,13 +46,13 @@ class MainFindingCard extends StatelessWidget {
         children: <Widget>[
           Row(
             children: <Widget>[
-              const Expanded(
+              Expanded(
                 child: Text(
                   'Main finding',
-                  style: TextStyle(
-                    fontSize: 26,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textMuted,
+                  style: AppTextStyles.instrumentSerif(
+                    fontSize: 24.0,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.headerText,
                   ),
                 ),
               ),
@@ -71,11 +63,10 @@ class MainFindingCard extends StatelessWidget {
           const SizedBox(height: 14),
           Text(
             condition,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 17,
-              height: 27 / 17,
-              fontWeight: FontWeight.w800,
+            textAlign: TextAlign.left,
+            style: AppTextStyles.lexend(
+              fontSize: 17.0,
+              fontWeight: FontWeight.w700,
               color: AppColors.textPrimary,
             ),
           ),
@@ -84,7 +75,7 @@ class MainFindingCard extends StatelessWidget {
             color: Colors.transparent,
             child: InkWell(
               onTap: onReasoningTap,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(12.0),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: <Widget>[
@@ -93,22 +84,21 @@ class MainFindingCard extends StatelessWidget {
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      children: const <Widget>[
+                      children: <Widget>[
                         Text(
                           'How sure we are',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800,
+                          style: AppTextStyles.lexend(
+                            fontSize: 15.0,
+                            fontWeight: FontWeight.w700,
                             color: AppColors.textPrimary,
                           ),
                         ),
-                        SizedBox(height: 4),
+                        const SizedBox(height: 4),
                         Text(
                           'Our AI analysis is 88.5% sure about this result',
-                          style: TextStyle(
-                            fontSize: 13,
-                            height: 18 / 13,
-                            fontWeight: FontWeight.w500,
+                          style: AppTextStyles.lexend(
+                            fontSize: 13.0,
+                            fontWeight: FontWeight.w400,
                             color: AppColors.textMuted,
                           ),
                         ),
@@ -129,10 +119,10 @@ class MainFindingCard extends StatelessWidget {
             ),
             child: Text(
               summary,
-              style: const TextStyle(
-                fontSize: 15,
-                height: 24 / 15,
-                fontWeight: FontWeight.w500,
+              style: AppTextStyles.lexend(
+                fontSize: 14.0,
+                height: 1.5,
+                fontWeight: FontWeight.w400,
                 color: AppColors.textPrimary,
               ),
             ),
@@ -151,19 +141,20 @@ class _UrgencyPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 34,
+      height: 32,
       padding: const EdgeInsets.symmetric(horizontal: 14),
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: AppColors.amberWarning,
-        borderRadius: BorderRadius.circular(999),
+        color: AppColors.urgencyBadgeFill,
+        borderRadius: BorderRadius.circular(12.0),
+        border: Border.all(color: AppColors.urgencyBadgeText.withValues(alpha: 0.3)),
       ),
       child: Text(
         label,
-        style: const TextStyle(
-          fontSize: 14,
-          fontWeight: FontWeight.w800,
-          color: AppColors.cardSurface,
+        style: AppTextStyles.lexend(
+          fontSize: 12.0,
+          fontWeight: FontWeight.w700,
+          color: AppColors.urgencyBadgeText,
         ),
       ),
     );

@@ -1,7 +1,15 @@
 /// Route paths and names for the MedOracle router.
 abstract final class RouteNames {
-  // --- Home ------------------------------------------------------------------
-  static const String home = '/home';
+  // --- Splash & Onboarding ----------------------------------------------------
+  static const String splash = '/';
+  static const String onboarding = '/onboarding';
+
+  // --- Auth -------------------------------------------------------------------
+  static const String auth = '/auth';
+
+  // --- Home / Dashboard -------------------------------------------------------
+  static const String dashboard = '/dashboard';
+  static const String home = dashboard;
 
   // --- Intake (data entry) flow --------------------------------------------
   static const String intakeRoot = '/intake';

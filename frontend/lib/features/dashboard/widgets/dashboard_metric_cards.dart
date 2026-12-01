@@ -28,8 +28,8 @@ class DashboardHeroMetricCard extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(top: 6),
       decoration: BoxDecoration(
-        color: AppColors.primaryMaroon,
-        borderRadius: BorderRadius.circular(26),
+        color: AppColors.headerBg,
+        borderRadius: BorderRadius.circular(12.0),
         boxShadow: <BoxShadow>[
           BoxShadow(
             color: AppColors.headerShadow,
@@ -40,7 +40,7 @@ class DashboardHeroMetricCard extends StatelessWidget {
         ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(26),
+        borderRadius: BorderRadius.circular(12.0),
         child: Stack(
           children: <Widget>[
             DecoratedBox(
@@ -110,7 +110,7 @@ class _UrgencyBadge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14),
       decoration: BoxDecoration(
         color: AppColors.amberSurface,
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(12.0),
         border: Border.all(color: AppColors.amberWarning),
       ),
       child: Row(
@@ -143,7 +143,7 @@ class _ViewReportButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(12.0),
         gradient: const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
@@ -168,12 +168,12 @@ class _ViewReportButton extends StatelessWidget {
       ),
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(12.0),
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(999),
+          borderRadius: BorderRadius.circular(12.0),
           child: SizedBox(
-            height: 52,
+            height: 56.0,
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
@@ -357,7 +357,7 @@ class _DashboardCardSurface extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: AppColors.cardSurface,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(12.0),
         boxShadow: <BoxShadow>[
           if (ring != null)
             BoxShadow(
@@ -381,10 +381,10 @@ class _DashboardCardSurface extends StatelessWidget {
       ),
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(12.0),
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(12.0),
           child: child,
         ),
       ),

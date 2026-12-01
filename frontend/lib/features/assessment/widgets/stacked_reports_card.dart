@@ -25,7 +25,8 @@ class StackedReportsCard extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppColors.cardSurface,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12.0),
+        border: Border.all(color: AppColors.borderSubtle, width: 1.5),
         boxShadow: <BoxShadow>[
           BoxShadow(
             color: AppColors.textPrimary.withValues(alpha: 0.22),
@@ -169,7 +170,7 @@ class _BlankPaper extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: AppColors.cardSurface.withValues(alpha: colorAlpha),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12.0),
         border: Border.all(
           color: AppColors.primaryMaroon.withValues(alpha: 0.16),
         ),
@@ -199,7 +200,7 @@ class _PeekPaper extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: AppColors.cardSurface.withValues(alpha: 0.46),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12.0),
         border: Border.all(
           color: AppColors.primaryMaroon.withValues(alpha: 0.18),
         ),
@@ -269,7 +270,7 @@ class _FrontReport extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
       decoration: BoxDecoration(
         color: AppColors.cardSurface,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12.0),
         border: Border.all(
           color: AppColors.primaryMaroon.withValues(alpha: 0.22),
         ),

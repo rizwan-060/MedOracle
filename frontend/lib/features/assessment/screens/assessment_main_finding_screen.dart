@@ -75,7 +75,7 @@ class AssessmentMainFindingScreen extends StatelessWidget {
                       label: 'View risk trajectory',
                       onTap: onTrajectoryAction,
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 16),
                     AssessmentDonePill(
                       label: 'Done',
                       onTap: onClose,

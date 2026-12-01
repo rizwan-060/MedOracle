@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_text_styles.dart';
 
 /// Double-ruled divider band naming the recommended specialty
-/// (design: "DOCTOR TO SEE — Cardiology" between two 2px rules).
+/// (design: "DOCTOR TO SEE — Cardiology" between two 1.5px rules).
 class DoctorToSeeBand extends StatelessWidget {
   const DoctorToSeeBand({
     super.key,
@@ -15,18 +16,18 @@ class DoctorToSeeBand extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 22),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 20),
       decoration: const BoxDecoration(
         border: Border.symmetric(
           horizontal: BorderSide(
-            color: AppColors.dustyTaupe,
-            width: 2,
+            color: AppColors.borderSubtle,
+            width: 1.5,
           ),
         ),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        crossAxisAlignment: CrossAxisAlignment.end,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: <Widget>[
           Flexible(
             child: FittedBox(
@@ -34,10 +35,10 @@ class DoctorToSeeBand extends StatelessWidget {
               child: Text(
                 'Doctor to see',
                 maxLines: 1,
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 17 * 0.08,
+                style: AppTextStyles.lexend(
+                  fontSize: 14.0,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.5,
                   color: AppColors.textPrimary,
                 ),
               ),
@@ -50,12 +51,10 @@ class DoctorToSeeBand extends StatelessWidget {
               child: Text(
                 specialty,
                 maxLines: 1,
-                style: const TextStyle(
-                  fontSize: 28,
-                  height: 34 / 28,
-                  fontWeight: FontWeight.w700,
-                  fontStyle: FontStyle.italic,
-                  color: AppColors.textPrimary,
+                style: AppTextStyles.instrumentSerif(
+                  fontSize: 24.0,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.headerText,
                 ),
               ),
             ),
