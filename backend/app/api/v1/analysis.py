@@ -106,6 +106,11 @@ def get_session_reasoning_graph(
         for ev in event_rows
     ]
 
+    clinical_ctx = {
+        "symptom_report_id": session_record.symptom_report_id,
+        "urgency_level": session_record.urgency_level,
+        "consensus_score": session_record.consensus_score,
+    }
     expected_hash = compute_source_hash(
         agent_outputs=serialized_outputs,
         contradiction_result=contradiction_res,
@@ -113,16 +118,23 @@ def get_session_reasoning_graph(
         recalibration_result=recal_res,
         consensus_resolution=consensus_verdict,
         debate_event_refs=event_refs,
+        clinical_context=clinical_ctx,
     )
+
+    observed_hash = session_record.reasoning_graph_source_hash
+    observed_version = session_record.reasoning_graph_version
 
     # Zero-write fast path when cached graph matches current schema version & source provenance
     if (
         isinstance(session_record.reasoning_graph, dict)
         and session_record.reasoning_graph.get("nodes")
-        and session_record.reasoning_graph_version == REASONING_GRAPH_SCHEMA_VERSION
-        and session_record.reasoning_graph_source_hash == expected_hash
+        and observed_version == REASONING_GRAPH_SCHEMA_VERSION
+        and observed_hash == expected_hash
     ):
-        return ReasoningGraphSchema(**session_record.reasoning_graph)
+        try:
+            return ReasoningGraphSchema(**session_record.reasoning_graph)
+        except Exception as exc:
+            logger.warning("Invalid cached reasoning_graph for session %s; regenerating: %s", session_record.id, exc)
 
     agent = ExplainabilityAgent()
     graph = agent.export_reasoning_graph(
@@ -134,20 +146,24 @@ def get_session_reasoning_graph(
         consensus_resolution=consensus_verdict,
         debate_event_refs=event_refs,
     )
+    graph.source_hash = expected_hash
     graph_payload = graph.model_dump(mode="json")
 
+    # Compare-And-Swap conditional UPDATE prevents an older concurrent read from overwriting a newer graph
     try:
+        hash_cond = (
+            AnalysisSession.reasoning_graph_source_hash.is_(None)
+            if observed_hash is None
+            else AnalysisSession.reasoning_graph_source_hash == observed_hash
+        )
+        ver_cond = (
+            AnalysisSession.reasoning_graph_version.is_(None)
+            if observed_version is None
+            else AnalysisSession.reasoning_graph_version == observed_version
+        )
         stmt = (
             update(AnalysisSession)
-            .where(
-                AnalysisSession.id == session_record.id,
-                or_(
-                    AnalysisSession.reasoning_graph_source_hash.is_(None),
-                    AnalysisSession.reasoning_graph_source_hash != expected_hash,
-                    AnalysisSession.reasoning_graph_version.is_(None),
-                    AnalysisSession.reasoning_graph_version != REASONING_GRAPH_SCHEMA_VERSION,
-                ),
-            )
+            .where(AnalysisSession.id == session_record.id, hash_cond, ver_cond)
             .values(
                 reasoning_graph=graph_payload,
                 reasoning_graph_version=REASONING_GRAPH_SCHEMA_VERSION,

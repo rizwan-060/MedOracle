@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 import hashlib
 import json
 import logging
+import math
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -46,7 +47,21 @@ _SEVERITY_WEIGHT: Dict[str, float] = {
 
 def _slugify(text: str) -> str:
     cleaned = re.sub(r"[^a-z0-9]+", "_", text.strip().lower()).strip("_")
-    return cleaned[:48] or "item"
+    return cleaned[:40] or "item"
+
+
+def _short_hash(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:8]
+
+
+def _classify_evidence_state(ev_text: str) -> Tuple[str, str]:
+    """Classify evidence state (present, negative, missing, unavailable, invalid, uncertain) without conflation."""
+    lower = ev_text.strip().lower()
+    for state in ("missing", "unavailable", "invalid", "uncertain", "negative"):
+        if f":{state}" in lower or f"({state})" in lower or lower.startswith(f"{state}_") or f" {state}" in lower:
+            rel = "derived_from" if state in ("missing", "unavailable", "invalid", "uncertain") else "supports"
+            return state, rel
+    return "present", "supports"
 
 
 def _classify_agent_type(agent_role: str) -> str:
@@ -58,12 +73,14 @@ def _classify_agent_type(agent_role: str) -> str:
 
 
 def _clamp_confidence(value: Any) -> Optional[float]:
-    """Return confidence in [0, 100], preserving None when unavailable."""
+    """Return confidence in [0, 100], preserving None when unavailable or non-finite."""
     if value is None:
         return None
     try:
         num = float(value)
     except (TypeError, ValueError):
+        return None
+    if not math.isfinite(num):
         return None
     return round(max(0.0, min(100.0, num)), 2)
 
@@ -83,6 +100,7 @@ def compute_source_hash(
     recalibration_result: Optional[Dict[str, Any]] = None,
     consensus_resolution: Optional[Dict[str, Any]] = None,
     debate_event_refs: Optional[List[Dict[str, Any]]] = None,
+    clinical_context: Optional[Dict[str, Any]] = None,
 ) -> str:
     """Compute a stable SHA-256 provenance digest of all source clinical artifacts."""
     canonical = json.dumps(
@@ -94,6 +112,7 @@ def compute_source_hash(
             "recalibration_result": recalibration_result or {},
             "consensus_resolution": consensus_resolution or {},
             "debate_event_refs": debate_event_refs or [],
+            "clinical_context": clinical_context or {},
         },
         sort_keys=True,
         separators=(",", ":"),
@@ -197,7 +216,8 @@ class ExplainabilityAgent(BaseClinicalAgent):
                 ev_text = str(ev_item).strip()
                 if not ev_text:
                     continue
-                ev_id = f"evidence:{_slugify(ev_text)}"
+                ev_state, ev_rel = _classify_evidence_state(ev_text)
+                ev_id = f"evidence:{_slugify(ev_text)}_{_short_hash(ev_text)}"
                 _add_node(
                     GraphNode(
                         id=ev_id,
@@ -206,19 +226,23 @@ class ExplainabilityAgent(BaseClinicalAgent):
                         confidence=None,
                         confidence_source="not_applicable",
                         summary=ev_text,
-                        status="grounded",
-                        provenance={"source_type": "patient_evidence", "evidence_key": ev_text},
+                        status=ev_state,
+                        provenance={
+                            "source_type": "patient_evidence",
+                            "evidence_key": ev_text,
+                            "evidence_state": ev_state,
+                        },
                     )
                 )
                 _add_edge(
                     GraphEdge(
                         source=ev_id,
                         target=node_id,
-                        weight=1.0,
-                        label="evidential_support",
-                        relation_type="supports",
+                        weight=1.0 if ev_state in ("present", "negative") else 0.35,
+                        label=f"evidence_{ev_state}",
+                        relation_type=ev_rel,
                         evidence_references=[ev_text],
-                        derivation_rule="specialist_cited_evidence",
+                        derivation_rule=f"specialist_cited_evidence_{ev_state}",
                     )
                 )
 
@@ -323,7 +347,14 @@ class ExplainabilityAgent(BaseClinicalAgent):
             )
             claim_node_ids.append(cl_node_id)
             if cl.get("agent_role"):
-                owner_id = f"agent:{_slugify(str(cl['agent_role']))}"
+                raw_role = str(cl["agent_role"])
+                owner_id = f"agent:{_slugify(raw_role)}"
+                if owner_id not in nodes_by_id:
+                    target_type = _classify_agent_type(raw_role)
+                    owner_id = next(
+                        (nid for nid in specialist_node_ids if nodes_by_id[nid].type == target_type),
+                        owner_id,
+                    )
                 if owner_id in nodes_by_id:
                     _add_edge(
                         GraphEdge(
@@ -460,19 +491,18 @@ class ExplainabilityAgent(BaseClinicalAgent):
         )
 
         # Synthesize edges into consensus verdict
-        if claim_node_ids:
-            for cl_id in claim_node_ids:
-                _add_edge(
-                    GraphEdge(
-                        source=cl_id,
-                        target=consensus_id,
-                        weight=_confidence_to_weight(nodes_by_id[cl_id].confidence),
-                        label="synthesizes",
-                        relation_type="synthesizes",
-                        derivation_rule="recalibrated_claim_to_consensus",
-                    )
+        for cl_id in claim_node_ids:
+            _add_edge(
+                GraphEdge(
+                    source=cl_id,
+                    target=consensus_id,
+                    weight=_confidence_to_weight(nodes_by_id[cl_id].confidence),
+                    label="synthesizes",
+                    relation_type="synthesizes",
+                    derivation_rule="recalibrated_claim_to_consensus",
                 )
-        elif risk_node_id:
+            )
+        if risk_node_id:
             _add_edge(
                 GraphEdge(
                     source=risk_node_id,

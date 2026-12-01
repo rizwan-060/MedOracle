@@ -271,3 +271,87 @@ def test_explainability_node_failure_isolation_and_specialist_only_path(monkeypa
     assert out["reasoning_graph"]["nodes"] == []
     assert "Explainability graph export failed" in out["warnings"][0]
 
+
+def test_graph_connectivity_non_finite_types_and_collision_resistance():
+    """Verify disconnected components, invalid types, non-finite floats, and long-label hash resistance."""
+    import math
+    import pytest
+    from pydantic import ValidationError
+    from app.agents.explainability_agent import compute_source_hash
+    from app.schemas.analysis import GraphEdge, GraphNode
+
+    n1 = GraphNode(id="n1", label="N1", type="symptom")
+    orphan = GraphNode(id="orphan", label="Orphan", type="lab")
+    root = GraphNode(id="consensus:verdict", label="Verdict", type="consensus")
+
+    # Disconnected orphan rejected in complete graph
+    with pytest.raises(ValidationError):
+        ReasoningGraphSchema(
+            graph_status="complete",
+            root_node_id="consensus:verdict",
+            nodes=[n1, orphan, root],
+            edges=[GraphEdge(source="n1", target="consensus:verdict")],
+        )
+
+    # Terminal root outgoing edge rejected in complete graph
+    with pytest.raises(ValidationError):
+        ReasoningGraphSchema(
+            graph_status="complete",
+            root_node_id="consensus:verdict",
+            nodes=[n1, root],
+            edges=[GraphEdge(source="consensus:verdict", target="n1")],
+        )
+
+    # Unsupported node type and relation type rejected
+    with pytest.raises(ValidationError):
+        GraphNode(id="bad", label="Bad", type="unknown_type")
+    with pytest.raises(ValidationError):
+        GraphEdge(source="n1", target="consensus:verdict", relation_type="fabricated_rel")
+
+    # Non-finite values rejected
+    for bad_num in (math.nan, math.inf, -math.inf):
+        with pytest.raises(ValidationError):
+            GraphNode(id="nf", label="NF", type="symptom", confidence=bad_num)
+        with pytest.raises(ValidationError):
+            GraphEdge(source="n1", target="consensus:verdict", weight=bad_num)
+        with pytest.raises(ValidationError):
+            ReasoningGraphSchema(
+                graph_status="partial",
+                nodes=[n1],
+                edges=[],
+                epistemic_doubt_score=bad_num,
+            )
+
+    # Long similar evidence strings do not collide and missing vs negative states remain distinct
+    agent = ExplainabilityAgent()
+    prefix = "high_sensitivity_troponin_i_serial_measurement_at_hour_"
+    graph = agent.export_reasoning_graph(
+        session_id="sess-ev-states",
+        agent_outputs=[
+            {
+                "agent_role": "Laboratory Specialist",
+                "findings": "Troponin missing at 3h; ECG negative.",
+                "confidence": 70.0,
+                "evidence": [
+                    f"{prefix}0:present",
+                    f"{prefix}3:missing",
+                    "ecg_st_elevation:negative",
+                ],
+            }
+        ],
+    )
+    ev_nodes = {n.summary: n for n in graph.nodes if n.type == "evidence"}
+    assert len(ev_nodes) == 3
+    assert ev_nodes[f"{prefix}3:missing"].status == "missing"
+    assert ev_nodes["ecg_st_elevation:negative"].status == "negative"
+    missing_edge = next(e for e in graph.edges if e.source == ev_nodes[f"{prefix}3:missing"].id)
+    assert missing_edge.relation_type == "derived_from"
+
+    # Source hash determinism & invalidation
+    h1 = compute_source_hash(agent_outputs=[{"agent_role": "Symptom", "confidence": 80.0}])
+    h2 = compute_source_hash(agent_outputs=[{"confidence": 80.0, "agent_role": "Symptom"}])
+    h3 = compute_source_hash(agent_outputs=[{"agent_role": "Symptom", "confidence": 81.0}])
+    assert h1 == h2
+    assert h1 != h3
+    assert h1 != "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+

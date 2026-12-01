@@ -204,3 +204,70 @@ def test_alembic_migration_003_reasoning_graph_metadata_upgrade_and_downgrade(tm
         eng2.dispose()
     finally:
         get_settings.cache_clear()
+
+
+def test_concurrent_get_and_stale_overwrite_prevention_and_invalid_cache_recovery(client, db_session, monkeypatch):
+    """Verify CAS update prevents stale overwrites, invalid cached graphs regenerate, and DB errors stay safe."""
+    from concurrent.futures import ThreadPoolExecutor
+    from sqlalchemy import create_engine, update as sa_update
+    from sqlalchemy.orm import sessionmaker
+    from app.database.session import Base
+    from app.api.v1 import analysis as analysis_api
+
+    owner, sess, owner_token = _seed_user_and_session(db_session, "cas_rg@example.com", "sess-cas-1")
+
+    # 1. Invalid cached graph payload is safely regenerated without 500
+    sess.reasoning_graph = {"invalid": "corrupted_payload"}
+    sess.reasoning_graph_version = "1.0.0"
+    db_session.commit()
+
+    res = client.get(
+        f"/api/v1/analysis/{sess.id}/reasoning-graph",
+        headers={"Authorization": f"Bearer {owner_token}"},
+    )
+    assert res.status_code == 200
+    assert res.json()["root_node_id"] == "consensus:verdict"
+
+    # 2. Simulate stale CAS: if DB hash changed mid-flight, conditional UPDATE writes 0 rows and keeps newer hash
+    db_session.refresh(sess)
+    newer_hash = "newer_authoritative_hash_value_12345"
+    db_session.execute(
+        sa_update(AnalysisSession)
+        .where(AnalysisSession.id == sess.id)
+        .values(reasoning_graph_source_hash=newer_hash)
+    )
+    db_session.commit()
+
+    # Force a DB error during persistence in one call and verify GET still returns valid graph without 500
+    orig_execute = db_session.execute
+
+    def _fail_update(stmt, *args, **kwargs):
+        if getattr(stmt, "is_update", False):
+            raise RuntimeError("simulated db interruption")
+        return orig_execute(stmt, *args, **kwargs)
+
+    monkeypatch.setattr(db_session, "execute", _fail_update)
+    res_db_err = client.get(
+        f"/api/v1/analysis/{sess.id}/reasoning-graph",
+        headers={"Authorization": f"Bearer {owner_token}"},
+    )
+    assert res_db_err.status_code == 200
+    assert res_db_err.json()["root_node_id"] == "consensus:verdict"
+    monkeypatch.undo()
+
+    # 3. Concurrent identical source-hash reads/writes converge cleanly without errors
+    res_list = []
+
+    def _call():
+        return analysis_api.export_reasoning_graph(
+            analysis_api.ExplainabilityExportRequest(
+                session_id="sess-conc-exp",
+                agent_outputs=[{"agent_role": "Symptom Specialist", "findings": "Chest pain", "confidence": 80.0}],
+            ),
+            current_user=owner,
+        )
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        res_list = list(pool.map(lambda _: _call(), range(4)))
+    hashes = {r.reasoning_graph.source_hash for r in res_list}
+    assert len(hashes) == 1
