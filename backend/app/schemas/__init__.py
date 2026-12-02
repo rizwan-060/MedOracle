@@ -223,6 +223,15 @@ from app.schemas.trajectory import (
     TrajectoryObservationResponse,
 )
 
+from app.schemas.counterfactual import (
+    CounterfactualHorizonComparison,
+    CounterfactualSimulateRequest,
+    CounterfactualSimulateResponse,
+    CounterfactualSimulationResult,
+    InterventionEvaluation,
+    InterventionSpec,
+)
+
 __all__.extend([
     "DebateEvent",
     "EventStatus",
@@ -237,5 +246,11 @@ __all__.extend([
     "TrajectoryForecastResponse",
     "TrajectoryObservationCreate",
     "TrajectoryObservationResponse",
+    "CounterfactualHorizonComparison",
+    "CounterfactualSimulateRequest",
+    "CounterfactualSimulateResponse",
+    "CounterfactualSimulationResult",
+    "InterventionEvaluation",
+    "InterventionSpec",
 ])
 

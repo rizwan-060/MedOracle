@@ -13,6 +13,7 @@ from app.core.cache import CacheManager
 from app.database.models import (
     AgentOutput,
     AnalysisSession,
+    CounterfactualScenarioRecord,
     DebateEventRecord,
     DiseaseTrajectoryForecast,
     Doctor,
@@ -713,4 +714,64 @@ class TrajectoryForecastRepository:
         self.db.commit()
         self.db.refresh(obs)
         return obs
+
+
+class CounterfactualScenarioRepository:
+    """Data access repository for persisted CounterfactualScenarioRecord objects."""
+
+    def __init__(self, db: Session):
+        self.db = db
+
+    def create(
+        self,
+        *,
+        scenario_id: str,
+        user_id: str,
+        disease_domain: str,
+        status: str,
+        model_version: str,
+        epistemic_doubt_score: float,
+        interventions_input: List[Dict[str, Any]],
+        scenario_payload: Dict[str, Any],
+        baseline_forecast_id: Optional[str] = None,
+        analysis_session_id: Optional[str] = None,
+    ) -> CounterfactualScenarioRecord:
+        rec = CounterfactualScenarioRecord(
+            id=scenario_id,
+            user_id=user_id,
+            baseline_forecast_id=baseline_forecast_id,
+            analysis_session_id=analysis_session_id,
+            disease_domain=disease_domain,
+            status=status,
+            model_version=model_version,
+            epistemic_doubt_score=epistemic_doubt_score,
+            interventions_input=interventions_input,
+            scenario_payload=scenario_payload,
+        )
+        self.db.add(rec)
+        self.db.commit()
+        self.db.refresh(rec)
+        return rec
+
+    def get_by_id(self, scenario_id: str) -> Optional[CounterfactualScenarioRecord]:
+        return self.db.scalars(
+            select(CounterfactualScenarioRecord).where(CounterfactualScenarioRecord.id == scenario_id)
+        ).first()
+
+    def list_by_user_id(self, user_id: str, limit: int = 20) -> List[CounterfactualScenarioRecord]:
+        stmt = (
+            select(CounterfactualScenarioRecord)
+            .where(CounterfactualScenarioRecord.user_id == user_id)
+            .order_by(CounterfactualScenarioRecord.created_at.desc())
+            .limit(limit)
+        )
+        return list(self.db.scalars(stmt).all())
+
+    def delete_by_id(self, scenario_id: str) -> bool:
+        rec = self.get_by_id(scenario_id)
+        if rec is None:
+            return False
+        self.db.delete(rec)
+        self.db.commit()
+        return True
 

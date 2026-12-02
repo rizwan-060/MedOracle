@@ -24,6 +24,7 @@ from langgraph.graph.state import CompiledStateGraph
 from app.graph.nodes import (
     consensus_node,
     contradiction_node,
+    counterfactual_node,
     debate_node,
     explainability_node,
     laboratory_node,
@@ -62,21 +63,23 @@ def build_clinical_orchestration_graph(include_consensus: bool = True) -> StateG
     builder.add_edge("laboratory_node", "risk_prediction_node")
 
     if include_consensus:
-        # 4. Register consensus deliberation, trajectory forecasting & explainability nodes (Step 12 + 13.1 + 13.2)
+        # 4. Register consensus, trajectory, counterfactual & explainability nodes (Step 12 + 13.1-13.3)
         builder.add_node("contradiction_node", contradiction_node)
         builder.add_node("debate_node", debate_node)
         builder.add_node("recalibration_node", recalibration_node)
         builder.add_node("consensus_node", consensus_node)
         builder.add_node("trajectory_node", trajectory_node)
+        builder.add_node("counterfactual_node", counterfactual_node)
         builder.add_node("explainability_node", explainability_node)
 
-        # 5. Wire full Step 12 consensus + Step 13.2 trajectory + Step 13.1 explainability pipeline
+        # 5. Wire Step 12 consensus -> Step 13.2 trajectory -> Step 13.3 counterfactual -> Step 13.1 explainability
         builder.add_edge("risk_prediction_node", "contradiction_node")
         builder.add_edge("contradiction_node", "debate_node")
         builder.add_edge("debate_node", "recalibration_node")
         builder.add_edge("recalibration_node", "consensus_node")
         builder.add_edge("consensus_node", "trajectory_node")
-        builder.add_edge("trajectory_node", "explainability_node")
+        builder.add_edge("trajectory_node", "counterfactual_node")
+        builder.add_edge("counterfactual_node", "explainability_node")
         builder.add_edge("explainability_node", END)
     else:
         builder.add_edge("risk_prediction_node", END)
