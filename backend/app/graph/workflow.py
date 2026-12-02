@@ -16,7 +16,7 @@ Defines the directed execution topology:
 """
 
 import logging
-from typing import Optional
+from typing import Any, Optional
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
