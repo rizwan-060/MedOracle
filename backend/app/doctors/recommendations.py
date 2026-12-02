@@ -74,8 +74,10 @@ class RecommendationEngineResult:
     is_emergency: bool
     emergency_warning: Optional[str]
     mapping_result: SpecialtyMappingResult
-    matched_before_radius_filter: int
     total_eligible: int
+    matched_before_radius_filter: int
+    total_matched_in_scope: int
+    returned_count: int
     ranked_doctors: List[RankedDoctor]
     disclaimer: str = MANDATORY_DISCLAIMER
 
@@ -176,6 +178,14 @@ def recommend_doctors_for_consensus(
     )
     mapping_result = map_consensus_to_specialties(consensus_verdict)
 
+    repo = DoctorRepository(db)
+    total_eligible = repo.count_doctors(
+        is_active=True,
+        is_verified=True,
+        include_synthetic=False,
+        is_available=True,
+    )
+
     if not mapping_result.matches:
         return RecommendationEngineResult(
             urgency=urgency,
@@ -183,12 +193,13 @@ def recommend_doctors_for_consensus(
             is_emergency=is_emergency,
             emergency_warning=emergency_warning,
             mapping_result=mapping_result,
+            total_eligible=total_eligible,
             matched_before_radius_filter=0,
-            total_eligible=0,
+            total_matched_in_scope=0,
+            returned_count=0,
             ranked_doctors=[],
         )
 
-    repo = DoctorRepository(db)
     candidates_by_id: Dict[str, Tuple[Doctor, SpecialtyMatch]] = {}
 
     for match in mapping_result.matches:
@@ -253,7 +264,9 @@ def recommend_doctors_for_consensus(
         is_emergency=is_emergency,
         emergency_warning=emergency_warning,
         mapping_result=mapping_result,
+        total_eligible=total_eligible,
         matched_before_radius_filter=matched_before_radius,
-        total_eligible=total_in_scope,
+        total_matched_in_scope=total_in_scope,
+        returned_count=len(paged),
         ranked_doctors=paged,
     )

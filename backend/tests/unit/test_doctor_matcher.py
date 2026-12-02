@@ -94,17 +94,55 @@ def test_specialty_mapping_multiple_unknown_missing_and_uncertain():
     assert unknown_res.matches == []
     assert unknown_res.unmatched_categories == ["unrecognized_xyz"]
 
-    # Conflicting / uncertain consensus preserved
-    uncertain = map_consensus_to_specialties(
+    # Unresolved divergence with ONLY differential diagnoses -> no specialist referral
+    uncertain_diff_only = map_consensus_to_specialties(
         {
             "overall_outcome": "unresolved_divergence",
             "differential_diagnoses": ["coronary_artery_disease"],
             "global_epistemic_doubt_score": 0.72,
         }
     )
-    assert uncertain.is_uncertain_consensus is True
-    assert uncertain.uncertainty_note is not None
-    assert "Non-definitive" in uncertain.matches[0].reason
+    assert uncertain_diff_only.is_uncertain_consensus is True
+    assert uncertain_diff_only.uncertainty_state == "unresolved_divergence"
+    assert uncertain_diff_only.matches == []
+
+    # Unresolved divergence WITH safety-critical diagnosis -> safety-critical referral NOT suppressed
+    uncertain_safety = map_consensus_to_specialties(
+        {
+            "overall_outcome": "unresolved_divergence",
+            "safety_critical_diagnoses": ["acute_coronary_syndrome"],
+            "differential_diagnoses": ["gerd"],
+            "global_epistemic_doubt_score": 0.72,
+        }
+    )
+    assert uncertain_safety.is_uncertain_consensus is True
+    assert uncertain_safety.uncertainty_state == "unresolved_divergence"
+    assert [m.specialty_key for m in uncertain_safety.matches] == ["cardiology", "gastroenterology"]
+    assert "Non-definitive" in uncertain_safety.matches[0].reason
+
+    # Weak/partial consensus with primary diagnosis -> qualified match
+    weak = map_consensus_to_specialties(
+        {
+            "overall_outcome": "weak_consensus",
+            "primary_diagnoses": ["type_2_diabetes"],
+            "global_epistemic_doubt_score": 0.30,
+        }
+    )
+    assert weak.is_uncertain_consensus is True
+    assert weak.uncertainty_state == "weak_consensus"
+    assert [m.specialty_key for m in weak.matches] == ["endocrinology"]
+
+    # High epistemic doubt even with strong_consensus
+    high_doubt = map_consensus_to_specialties(
+        {
+            "overall_outcome": "strong_consensus",
+            "primary_diagnoses": ["chronic_kidney_disease"],
+            "global_epistemic_doubt_score": 0.65,
+        }
+    )
+    assert high_doubt.is_uncertain_consensus is True
+    assert high_doubt.uncertainty_state == "high_epistemic_doubt"
+    assert [m.specialty_key for m in high_doubt.matches] == ["nephrology"]
 
     # Insufficient evidence with no confirmed primary/safety-critical findings -> honest no-match
     insuff = map_consensus_to_specialties(
@@ -115,6 +153,7 @@ def test_specialty_mapping_multiple_unknown_missing_and_uncertain():
         }
     )
     assert insuff.is_uncertain_consensus is True
+    assert insuff.uncertainty_state == "insufficient_evidence"
     assert insuff.matches == []
 
 
@@ -146,12 +185,20 @@ def test_emergency_detection_and_urgency_preservation():
     )
     assert urg4 == "urgent" and is_emg4 is False and warn4 is None
 
-    # 5. Resolved emergent warning -> NOT active emergency
-    urg5, _, is_emg5, _ = resolve_urgency_and_emergency(
+    # 5. Resolved / superseded emergent warnings (case-insensitive) -> NOT active emergency
+    assert resolve_urgency_and_emergency(
         "routine",
-        {"clinical_safety_warnings": [{"condition_name": "ACS", "level": "emergent", "lifecycle_state": "RESOLVED"}]},
-    )
-    assert urg5 == "routine" and is_emg5 is False
+        {"clinical_safety_warnings": [{"condition_name": "ACS", "level": "emergent", "lifecycle_state": "resolved"}]},
+    )[2] is False
+    assert resolve_urgency_and_emergency(
+        "routine",
+        {"clinical_safety_warnings": [{"condition_name": "ACS", "level": "emergent", "lifecycle_state": " Superseded "}]},
+    )[2] is False
+    # Missing lifecycle_state defaults safely to ACTIVE
+    assert resolve_urgency_and_emergency(
+        "routine",
+        {"clinical_safety_warnings": [{"condition_name": "ACS", "level": "emergent"}]},
+    )[2] is True
 
     # 6. Missing vs undetermined vs unsupported urgency preservation
     assert resolve_urgency_and_emergency(None, {})[:3] == ("missing", None, False)
@@ -273,7 +320,10 @@ def test_eligibility_and_no_synthetic_fallback(db_session):
         consensus_verdict={"overall_outcome": "strong_consensus", "primary_diagnoses": ["type_2_diabetes"]},
         session_urgency="routine",
     )
-    assert endo_res.total_eligible == 0
+    assert endo_res.total_eligible == 1
+    assert endo_res.matched_before_radius_filter == 0
+    assert endo_res.total_matched_in_scope == 0
+    assert endo_res.returned_count == 0
     assert endo_res.ranked_doctors == []
 
 
@@ -390,6 +440,11 @@ def test_ranking_priority_distance_bayesian_rating_and_ties(db_session):
     ]
     assert "doc-cardio-nocoords" not in ordered_ids
 
+    assert res.total_eligible == 5
+    assert res.matched_before_radius_filter == 5
+    assert res.total_matched_in_scope == 4
+    assert res.returned_count == 4
+
     # Without coordinates, no fabricated distance is exposed and no-coords doctor is included
     no_coord_res = recommend_doctors_for_consensus(
         db_session,
@@ -398,10 +453,11 @@ def test_ranking_priority_distance_bayesian_rating_and_ties(db_session):
     )
     assert all(r.distance_km is None for r in no_coord_res.ranked_doctors)
     assert any(r.doctor.id == "doc-cardio-nocoords" for r in no_coord_res.ranked_doctors)
-    assert res.matched_before_radius_filter == 5
-    assert res.total_eligible == 4
+    assert no_coord_res.total_eligible == 5
+    assert no_coord_res.matched_before_radius_filter == 4
+    assert no_coord_res.total_matched_in_scope == 4
 
-    # Pagination slices ranked list without altering order
+    # Pagination slices ranked list without altering order or total counts
     page_1 = recommend_doctors_for_consensus(
         db_session,
         consensus_verdict={
@@ -431,5 +487,7 @@ def test_ranking_priority_distance_bayesian_rating_and_ties(db_session):
         limit=2,
     )
     assert [r.doctor.id for r in page_1.ranked_doctors] + [r.doctor.id for r in page_2.ranked_doctors] == ordered_ids
-    assert page_1.total_eligible == 4 and page_2.total_eligible == 4
+    assert page_1.returned_count == 2 and page_2.returned_count == 2
+    assert page_1.total_matched_in_scope == 4 and page_2.total_matched_in_scope == 4
+    assert page_1.total_eligible == 5 and page_2.total_eligible == 5
 

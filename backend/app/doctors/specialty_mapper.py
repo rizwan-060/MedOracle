@@ -41,6 +41,7 @@ class SpecialtyMappingResult:
     matches: List[SpecialtyMatch]
     unmatched_categories: List[str]
     is_uncertain_consensus: bool
+    uncertainty_state: Optional[str]
     uncertainty_note: Optional[str]
 
 
@@ -212,9 +213,10 @@ DEFAULT_SPECIALTY_RULES: Tuple[SpecialtyMappingRule, ...] = (
     ),
 )
 
-_UNCERTAIN_OUTCOMES = frozenset(
-    {"unresolved_divergence", "insufficient_evidence", "weak_consensus"}
-)
+_INSUFFICIENT_OUTCOMES = frozenset({"insufficient_evidence"})
+_UNRESOLVED_OUTCOMES = frozenset({"unresolved_divergence", "unresolved_consensus"})
+_WEAK_OUTCOMES = frozenset({"weak_consensus", "partial_consensus"})
+_UNCERTAIN_OUTCOMES = _INSUFFICIENT_OUTCOMES | _UNRESOLVED_OUTCOMES | _WEAK_OUTCOMES
 
 
 def _normalize_term(term: str) -> str:
@@ -277,6 +279,7 @@ def map_consensus_to_specialties(
             matches=[],
             unmatched_categories=[],
             is_uncertain_consensus=True,
+            uncertainty_state="missing_consensus",
             uncertainty_note="Consensus verdict is missing or empty; no specialty mapped.",
         )
 
@@ -285,27 +288,52 @@ def map_consensus_to_specialties(
     doubt_score = float(doubt_raw) if isinstance(doubt_raw, (int, float)) else 0.0
     is_uncertain = outcome in _UNCERTAIN_OUTCOMES or doubt_score >= 0.5
 
+    uncertainty_state: Optional[str] = None
     uncertainty_note: Optional[str] = None
+    if outcome in _INSUFFICIENT_OUTCOMES:
+        uncertainty_state = "insufficient_evidence"
+    elif outcome in _UNRESOLVED_OUTCOMES:
+        uncertainty_state = "unresolved_divergence"
+    elif outcome in _WEAK_OUTCOMES:
+        uncertainty_state = "weak_consensus"
+    elif doubt_score >= 0.5:
+        uncertainty_state = "high_epistemic_doubt"
+
     if is_uncertain:
         uncertainty_note = (
-            "Consensus reflects epistemic uncertainty or unresolved disagreement "
+            f"Consensus carries uncertainty state '{uncertainty_state}' "
             f"(outcome='{outcome or 'unknown'}', doubt={doubt_score:.2f}); "
             "specialty suggestions are non-definitive."
         )
 
     categories = _extract_consensus_categories(consensus_verdict)
-    has_confirmed_or_safety = any(
-        field in {"primary_diagnoses", "safety_critical_diagnoses", "clinical_safety_warnings"}
+    has_safety_critical = any(
+        field in {"safety_critical_diagnoses", "clinical_safety_warnings"}
         for field, _, _ in categories
     )
-    if outcome == "insufficient_evidence" and not has_confirmed_or_safety:
+    has_primary = any(field == "primary_diagnoses" for field, _, _ in categories)
+
+    if outcome in _INSUFFICIENT_OUTCOMES and not (has_primary or has_safety_critical):
         return SpecialtyMappingResult(
             matches=[],
             unmatched_categories=[raw for _, raw, _ in categories],
             is_uncertain_consensus=True,
+            uncertainty_state=uncertainty_state,
             uncertainty_note=(
                 "Consensus overall_outcome is 'insufficient_evidence' with no confirmed "
                 "primary or safety-critical diagnoses; returning no specialty match rather than guessing."
+            ),
+        )
+
+    if outcome in _UNRESOLVED_OUTCOMES and not (has_primary or has_safety_critical):
+        return SpecialtyMappingResult(
+            matches=[],
+            unmatched_categories=[raw for _, raw, _ in categories],
+            is_uncertain_consensus=True,
+            uncertainty_state=uncertainty_state,
+            uncertainty_note=(
+                "Consensus overall_outcome is unresolved with only differential/secondary items "
+                "and no confirmed primary or safety-critical finding; returning no specialty match rather than guessing."
             ),
         )
 
@@ -352,5 +380,6 @@ def map_consensus_to_specialties(
         matches=ordered_matches,
         unmatched_categories=unmatched,
         is_uncertain_consensus=is_uncertain,
+        uncertainty_state=uncertainty_state,
         uncertainty_note=uncertainty_note,
     )

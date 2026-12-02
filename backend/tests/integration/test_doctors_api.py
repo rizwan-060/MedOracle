@@ -100,6 +100,9 @@ def test_recommendations_success_and_no_synthetic_leakage(client, db_session):
     assert body["urgency"] == "urgent"
     assert body["disclaimer"] == MANDATORY_DISCLAIMER
     assert body["total_eligible"] == 1
+    assert body["matched_before_radius_filter"] == 1
+    assert body["total_matched_in_scope"] == 1
+    assert body["returned_count"] == 1
     assert [d["id"] for d in body["doctors"]] == ["doc-api-verified"]
     assert body["doctors"][0]["distance_km"] == 0.0
     assert len(body["doctors"][0]["match_reasons"]) >= 1
