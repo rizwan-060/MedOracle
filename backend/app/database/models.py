@@ -17,6 +17,7 @@ import uuid
 from datetime import datetime, timezone
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     Column,
     Date,
     DateTime,
@@ -29,7 +30,7 @@ from sqlalchemy import (
     String,
     Text,
 )
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import relationship, validates
 
 from app.database.session import Base
 
@@ -344,16 +345,35 @@ class Doctor(Base):
     """Doctor and clinic directory for clinical second opinion recommendations."""
 
     __tablename__ = "doctors"
+    __table_args__ = (
+        CheckConstraint(
+            "latitude IS NULL OR (latitude >= -90.0 AND latitude <= 90.0)",
+            name="ck_doctors_latitude_range",
+        ),
+        CheckConstraint(
+            "longitude IS NULL OR (longitude >= -180.0 AND longitude <= 180.0)",
+            name="ck_doctors_longitude_range",
+        ),
+        CheckConstraint(
+            "rating >= 0.0 AND rating <= 5.0",
+            name="ck_doctors_rating_range",
+        ),
+        CheckConstraint(
+            "rating_count >= 0",
+            name="ck_doctors_rating_count_non_negative",
+        ),
+    )
 
     id = Column(String(36), primary_key=True, default=generate_uuid)
     name = Column(String(255), nullable=False)
     specialty = Column(String(100), nullable=False, index=True)
+    specialty_normalized = Column(String(100), nullable=False, default="", index=True)
     sub_specialty = Column(String(100), nullable=True)
     qualification = Column(String(255), nullable=True)  # e.g., "MBBS, FCPS (Cardiology)", "MD, FACP"
     experience_years = Column(Integer, nullable=True)  # Years of clinical experience
     hospital_clinic = Column(String(255), nullable=False)
     city = Column(String(100), nullable=False, index=True)
-    area = Column(String(150), nullable=False)
+    area = Column(String(150), nullable=False, index=True)
     address = Column(Text, nullable=True)
     contact_phone = Column(String(50), nullable=True)
     contact_email = Column(String(100), nullable=True)
@@ -362,12 +382,40 @@ class Doctor(Base):
     latitude = Column(Float, nullable=True)
     longitude = Column(Float, nullable=True)
     rating = Column(Float, default=5.0, nullable=False)
+    rating_count = Column(Integer, default=0, nullable=False)
     is_available = Column(Boolean, default=True, nullable=False)
+
+    # Provenance & verification metadata
+    record_source = Column(String(100), default="manual", nullable=False)
+    is_verified = Column(Boolean, default=False, nullable=False, index=True)
+    is_synthetic = Column(Boolean, default=False, nullable=False, index=True)
+    last_verified_at = Column(DateTime(timezone=True), nullable=True)
+    is_active = Column(Boolean, default=True, nullable=False, index=True)
 
     created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
     updated_at = Column(
         DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
     )
+
+    @validates("specialty")
+    def _validate_specialty(self, key: str, value: str) -> str:
+        cleaned = (value or "").strip()
+        if not cleaned:
+            raise ValueError("specialty must be a non-empty string")
+        self.specialty_normalized = "_".join(cleaned.lower().replace("-", " ").split())
+        return cleaned
+
+    @validates("latitude")
+    def _validate_latitude(self, key: str, value: float | None) -> float | None:
+        if value is not None and not (-90.0 <= float(value) <= 90.0):
+            raise ValueError(f"latitude must be between -90.0 and 90.0, got {value}")
+        return float(value) if value is not None else None
+
+    @validates("longitude")
+    def _validate_longitude(self, key: str, value: float | None) -> float | None:
+        if value is not None and not (-180.0 <= float(value) <= 180.0):
+            raise ValueError(f"longitude must be between -180.0 and 180.0, got {value}")
+        return float(value) if value is not None else None
 
 
 class TrainedModel(Base):
