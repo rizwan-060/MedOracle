@@ -6,6 +6,7 @@ from app.api.v1.analysis import router as analysis_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.consensus import router as consensus_router
 from app.api.v1.counterfactual import router as counterfactual_router
+from app.api.v1.doctors import router as doctors_router
 from app.api.v1.laboratory import router as laboratory_router
 from app.api.v1.medical_history import router as medical_history_router
 from app.api.v1.llm import router as llm_router
@@ -32,6 +33,7 @@ v1_router.include_router(agents_router)
 v1_router.include_router(analysis_router)
 v1_router.include_router(consensus_router)
 v1_router.include_router(counterfactual_router)
+v1_router.include_router(doctors_router)
 v1_router.include_router(trajectory_router)
 
 
