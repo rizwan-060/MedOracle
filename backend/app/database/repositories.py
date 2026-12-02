@@ -5,7 +5,7 @@ constructs, strictly preventing raw SQL string concatenation.
 """
 
 from typing import Any, Dict, List, Optional
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -13,7 +13,9 @@ from app.core.cache import CacheManager
 from app.database.models import (
     AgentOutput,
     AnalysisSession,
+    CounterfactualScenarioRecord,
     DebateEventRecord,
+    DiseaseTrajectoryForecast,
     Doctor,
     DiagnosticFeedback,
     LabResult,
@@ -21,8 +23,10 @@ from app.database.models import (
     PatientProfile,
     RiskResult,
     SymptomReport,
+    TrajectoryOutcomeObservation,
     TrainedModel,
     User,
+    normalize_specialty_name,
 )
 
 
@@ -461,27 +465,273 @@ class DoctorRepository:
     def __init__(self, db: Session):
         self.db = db
 
+    @staticmethod
+    def normalize_specialty(specialty: str) -> str:
+        """Return a canonical lowercase underscore-delimited specialty key."""
+        return normalize_specialty_name(specialty)
+
     def get_by_id(self, doctor_id: str) -> Optional[Doctor]:
+        """Fetch any doctor record by primary ID (admin/seeding lookup)."""
         stmt = select(Doctor).where(Doctor.id == doctor_id)
         return self.db.scalars(stmt).first()
+
+    def get_verified_by_id(self, doctor_id: str) -> Optional[Doctor]:
+        """Fetch a doctor by ID only if active, verified, and non-synthetic."""
+        stmt = select(Doctor).where(
+            Doctor.id == doctor_id,
+            Doctor.is_active.is_(True),
+            Doctor.is_verified.is_(True),
+            Doctor.is_synthetic.is_(False),
+        )
+        return self.db.scalars(stmt).first()
+
+    def _apply_directory_filters(
+        self,
+        stmt: Any,
+        *,
+        specialty: Optional[str] = None,
+        city: Optional[str] = None,
+        area: Optional[str] = None,
+        is_active: Optional[bool] = True,
+        is_verified: Optional[bool] = None,
+        include_synthetic: bool = True,
+        is_available: Optional[bool] = None,
+    ) -> Any:
+        if specialty and specialty.strip():
+            norm = self.normalize_specialty(specialty)
+            raw = specialty.strip()
+            stmt = stmt.where(
+                or_(
+                    Doctor.specialty_normalized == norm,
+                    Doctor.specialty.ilike(f"%{raw}%"),
+                )
+            )
+        if city and city.strip():
+            stmt = stmt.where(Doctor.city.ilike(f"%{city.strip()}%"))
+        if area and area.strip():
+            stmt = stmt.where(Doctor.area.ilike(f"%{area.strip()}%"))
+        if is_active is not None:
+            stmt = stmt.where(Doctor.is_active.is_(is_active))
+        if is_verified is not None:
+            stmt = stmt.where(Doctor.is_verified.is_(is_verified))
+        if not include_synthetic:
+            stmt = stmt.where(Doctor.is_synthetic.is_(False))
+        if is_available is not None:
+            stmt = stmt.where(Doctor.is_available.is_(is_available))
+        return stmt
+
+    def list_doctors(
+        self,
+        *,
+        specialty: Optional[str] = None,
+        city: Optional[str] = None,
+        area: Optional[str] = None,
+        is_active: Optional[bool] = True,
+        is_verified: Optional[bool] = True,
+        include_synthetic: bool = False,
+        is_available: Optional[bool] = None,
+        offset: int = 0,
+        limit: int = 50,
+    ) -> List[Doctor]:
+        """List directory entries with safe production defaults and optional pagination.
+
+        Defaults enforce active, verified, non-synthetic records. Development/testing callers
+        must explicitly pass ``include_synthetic=True`` and/or ``is_verified=None``.
+        Note: ``is_available`` is a static referral-acceptance flag, not live slot booking.
+        """
+        stmt = self._apply_directory_filters(
+            select(Doctor),
+            specialty=specialty,
+            city=city,
+            area=area,
+            is_active=is_active,
+            is_verified=is_verified,
+            include_synthetic=include_synthetic,
+            is_available=is_available,
+        )
+        safe_offset = max(0, offset)
+        safe_limit = max(1, min(limit, 500))
+        stmt = (
+            stmt.order_by(Doctor.rating.desc(), Doctor.name.asc())
+            .offset(safe_offset)
+            .limit(safe_limit)
+        )
+        return list(self.db.scalars(stmt).all())
+
+    def list_verified_active_doctors(
+        self,
+        *,
+        specialty: Optional[str] = None,
+        city: Optional[str] = None,
+        area: Optional[str] = None,
+        is_available: Optional[bool] = True,
+        offset: int = 0,
+        limit: int = 50,
+    ) -> List[Doctor]:
+        """Production-safe referral query enforcing active, verified, non-synthetic doctors.
+
+        Never falls back to synthetic or unverified records when no verified doctors match.
+        """
+        return self.list_doctors(
+            specialty=specialty,
+            city=city,
+            area=area,
+            is_active=True,
+            is_verified=True,
+            include_synthetic=False,
+            is_available=is_available,
+            offset=offset,
+            limit=limit,
+        )
+
+    def count_doctors(
+        self,
+        *,
+        specialty: Optional[str] = None,
+        city: Optional[str] = None,
+        area: Optional[str] = None,
+        is_active: Optional[bool] = True,
+        is_verified: Optional[bool] = True,
+        include_synthetic: bool = False,
+        is_available: Optional[bool] = None,
+    ) -> int:
+        """Count directory entries matching the given filters (production-safe defaults)."""
+        stmt = self._apply_directory_filters(
+            select(func.count(Doctor.id)),
+            specialty=specialty,
+            city=city,
+            area=area,
+            is_active=is_active,
+            is_verified=is_verified,
+            include_synthetic=include_synthetic,
+            is_available=is_available,
+        )
+        return int(self.db.scalar(stmt) or 0)
 
     def search_by_specialty(
         self, specialty: str, city: Optional[str] = None, limit: int = 10
     ) -> List[Doctor]:
-        stmt = select(Doctor).where(Doctor.is_available.is_(True))
-        if specialty:
-            stmt = stmt.where(Doctor.specialty.ilike(f"%{specialty}%"))
-        if city:
-            stmt = stmt.where(Doctor.city.ilike(f"%{city}%"))
-        stmt = stmt.order_by(Doctor.rating.desc()).limit(limit)
-        return list(self.db.scalars(stmt).all())
+        """Legacy specialty lookup (excludes synthetic records; prefer list_verified_active_doctors)."""
+        return self.list_doctors(
+            specialty=specialty,
+            city=city,
+            is_active=True,
+            is_verified=None,
+            include_synthetic=False,
+            is_available=True,
+            limit=limit,
+        )
 
     def create(self, **kwargs) -> Doctor:
+        kwargs.pop("specialty_normalized", None)
+        doctor_id = kwargs.get("id")
+        if doctor_id and self.get_by_id(doctor_id) is not None:
+            raise ValueError(f"Doctor with id '{doctor_id}' already exists")
         doctor = Doctor(**kwargs)
         self.db.add(doctor)
-        self.db.commit()
+        try:
+            self.db.commit()
+        except IntegrityError as exc:
+            self.db.rollback()
+            raise ValueError(f"Failed to create doctor: {exc}") from exc
         self.db.refresh(doctor)
         return doctor
+
+    def update(self, doctor_id: str, **kwargs) -> Optional[Doctor]:
+        """Update mutable fields on an existing doctor record."""
+        doctor = self.get_by_id(doctor_id)
+        if doctor is None:
+            return None
+        for key, value in kwargs.items():
+            if hasattr(doctor, key) and key not in {"id", "created_at", "specialty_normalized"}:
+                setattr(doctor, key, value)
+        try:
+            self.db.commit()
+        except IntegrityError as exc:
+            self.db.rollback()
+            raise ValueError(f"Failed to update doctor '{doctor_id}': {exc}") from exc
+        self.db.refresh(doctor)
+        return doctor
+
+    def upsert_batch(self, records: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """Idempotently insert or update doctor records in a single batch transaction."""
+        from app.schemas.doctor import DoctorCreate
+
+        summary: Dict[str, Any] = {
+            "inserted": 0,
+            "updated": 0,
+            "skipped": 0,
+            "failed": 0,
+            "errors": [],
+        }
+        valid_payloads: List[Dict[str, Any]] = []
+        seen_ids: set[str] = set()
+
+        for idx, raw in enumerate(records):
+            if not isinstance(raw, dict):
+                summary["failed"] += 1
+                summary["errors"].append(
+                    {"index": idx, "id": None, "error": "Record must be a JSON object"}
+                )
+                continue
+            try:
+                validated = DoctorCreate(**raw)
+            except Exception as exc:
+                summary["failed"] += 1
+                summary["errors"].append(
+                    {"index": idx, "id": raw.get("id"), "error": str(exc)}
+                )
+                continue
+
+            data = validated.model_dump()
+            doc_id = data.get("id")
+            if doc_id:
+                if doc_id in seen_ids:
+                    summary["skipped"] += 1
+                    continue
+                seen_ids.add(doc_id)
+            valid_payloads.append(data)
+
+        if not valid_payloads:
+            return summary
+
+        ids_to_lookup = [p["id"] for p in valid_payloads if p.get("id")]
+        existing_map: Dict[str, Doctor] = {}
+        if ids_to_lookup:
+            existing_rows = self.db.scalars(
+                select(Doctor).where(Doctor.id.in_(ids_to_lookup))
+            ).all()
+            existing_map = {row.id: row for row in existing_rows}
+
+        for data in valid_payloads:
+            doc_id = data.get("id")
+            if doc_id and doc_id in existing_map:
+                existing = existing_map[doc_id]
+                changed = False
+                for key, value in data.items():
+                    if key == "id":
+                        continue
+                    current = getattr(existing, key)
+                    if current != value:
+                        setattr(existing, key, value)
+                        changed = True
+                if changed:
+                    summary["updated"] += 1
+                else:
+                    summary["skipped"] += 1
+            else:
+                if not doc_id:
+                    data.pop("id", None)
+                self.db.add(Doctor(**data))
+                summary["inserted"] += 1
+
+        try:
+            self.db.commit()
+        except Exception as exc:
+            self.db.rollback()
+            raise RuntimeError(f"Batch doctor upsert failed: {exc}") from exc
+
+        return summary
 
 
 class TrainedModelRepository:
@@ -629,4 +879,146 @@ class DebateEventRepository:
             )
         )
         return int(val or 0)
+
+
+class TrajectoryForecastRepository:
+    """Data access repository for Disease Trajectory Forecasts and subsequent outcome observations."""
+
+    def __init__(self, db: Session):
+        self.db = db
+
+    def create(
+        self,
+        user_id: str,
+        model_version: str,
+        model_type: str,
+        disease_domain: str,
+        overall_direction: str,
+        forecast_payload: Dict[str, Any],
+        current_risk_percent: Optional[float] = None,
+        epistemic_doubt_score: float = 0.0,
+        input_evidence_refs: Optional[List[str]] = None,
+        safety_warnings_preserved: Optional[List[Dict[str, Any]]] = None,
+        analysis_session_id: Optional[str] = None,
+        forecast_id: Optional[str] = None,
+    ) -> DiseaseTrajectoryForecast:
+        record = DiseaseTrajectoryForecast(
+            id=forecast_id,
+            user_id=user_id,
+            analysis_session_id=analysis_session_id,
+            model_version=model_version,
+            model_type=model_type,
+            disease_domain=disease_domain,
+            overall_direction=overall_direction,
+            current_risk_percent=current_risk_percent,
+            epistemic_doubt_score=epistemic_doubt_score,
+            forecast_payload=forecast_payload,
+            input_evidence_refs=input_evidence_refs or [],
+            safety_warnings_preserved=safety_warnings_preserved or [],
+        )
+        self.db.add(record)
+        self.db.commit()
+        self.db.refresh(record)
+        return record
+
+    def get_by_id(self, forecast_id: str, user_id: Optional[str] = None) -> Optional[DiseaseTrajectoryForecast]:
+        stmt = select(DiseaseTrajectoryForecast).where(DiseaseTrajectoryForecast.id == forecast_id)
+        if user_id:
+            stmt = stmt.where(DiseaseTrajectoryForecast.user_id == user_id)
+        return self.db.scalars(stmt).first()
+
+    def list_by_user_id(self, user_id: str, limit: int = 20) -> List[DiseaseTrajectoryForecast]:
+        stmt = (
+            select(DiseaseTrajectoryForecast)
+            .where(DiseaseTrajectoryForecast.user_id == user_id)
+            .order_by(DiseaseTrajectoryForecast.created_at.desc())
+            .limit(limit)
+        )
+        return list(self.db.scalars(stmt).all())
+
+    def record_observation(
+        self,
+        forecast_id: str,
+        user_id: str,
+        actual_outcome_label: Optional[int] = None,
+        observed_risk_percent: Optional[float] = None,
+        observed_biomarkers: Optional[Dict[str, Any]] = None,
+        notes: Optional[str] = None,
+        observed_at: Optional[Any] = None,
+    ) -> TrajectoryOutcomeObservation:
+        kwargs: Dict[str, Any] = {
+            "forecast_id": forecast_id,
+            "user_id": user_id,
+            "actual_outcome_label": actual_outcome_label,
+            "observed_risk_percent": observed_risk_percent,
+            "observed_biomarkers": observed_biomarkers or {},
+            "notes": notes,
+        }
+        if observed_at is not None:
+            kwargs["observed_at"] = observed_at
+        obs = TrajectoryOutcomeObservation(**kwargs)
+        self.db.add(obs)
+        self.db.commit()
+        self.db.refresh(obs)
+        return obs
+
+
+class CounterfactualScenarioRepository:
+    """Data access repository for persisted CounterfactualScenarioRecord objects."""
+
+    def __init__(self, db: Session):
+        self.db = db
+
+    def create(
+        self,
+        *,
+        scenario_id: str,
+        user_id: str,
+        disease_domain: str,
+        status: str,
+        model_version: str,
+        epistemic_doubt_score: float,
+        interventions_input: List[Dict[str, Any]],
+        scenario_payload: Dict[str, Any],
+        baseline_forecast_id: Optional[str] = None,
+        analysis_session_id: Optional[str] = None,
+    ) -> CounterfactualScenarioRecord:
+        rec = CounterfactualScenarioRecord(
+            id=scenario_id,
+            user_id=user_id,
+            baseline_forecast_id=baseline_forecast_id,
+            analysis_session_id=analysis_session_id,
+            disease_domain=disease_domain,
+            status=status,
+            model_version=model_version,
+            epistemic_doubt_score=epistemic_doubt_score,
+            interventions_input=interventions_input,
+            scenario_payload=scenario_payload,
+        )
+        self.db.add(rec)
+        self.db.commit()
+        self.db.refresh(rec)
+        return rec
+
+    def get_by_id(self, scenario_id: str) -> Optional[CounterfactualScenarioRecord]:
+        return self.db.scalars(
+            select(CounterfactualScenarioRecord).where(CounterfactualScenarioRecord.id == scenario_id)
+        ).first()
+
+    def list_by_user_id(self, user_id: str, limit: int = 20) -> List[CounterfactualScenarioRecord]:
+        stmt = (
+            select(CounterfactualScenarioRecord)
+            .where(CounterfactualScenarioRecord.user_id == user_id)
+            .order_by(CounterfactualScenarioRecord.created_at.desc())
+            .limit(limit)
+        )
+        return list(self.db.scalars(stmt).all())
+
+    def delete_by_id(self, scenario_id: str) -> bool:
+        rec = self.get_by_id(scenario_id)
+        if rec is None:
+            return False
+        self.db.delete(rec)
+        self.db.commit()
+        return True
 

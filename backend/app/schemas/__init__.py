@@ -210,10 +210,47 @@ from app.schemas.debate_events import (
     EventStatus,
     EventType,
 )
+from app.schemas.trajectory import (
+    BiomarkerTrendSummary,
+    DiseaseTrajectoryResult,
+    HorizonProjection,
+    LongitudinalFeatureVector,
+    TrajectoryComparisonResponse,
+    TrajectoryDirection,
+    TrajectoryForecastRequest,
+    TrajectoryForecastResponse,
+    TrajectoryObservationCreate,
+    TrajectoryObservationResponse,
+)
+
+from app.schemas.counterfactual import (
+    CounterfactualHorizonComparison,
+    CounterfactualSimulateRequest,
+    CounterfactualSimulateResponse,
+    CounterfactualSimulationResult,
+    InterventionEvaluation,
+    InterventionSpec,
+)
 
 __all__.extend([
     "DebateEvent",
     "EventStatus",
     "EventType",
+    "BiomarkerTrendSummary",
+    "DiseaseTrajectoryResult",
+    "HorizonProjection",
+    "LongitudinalFeatureVector",
+    "TrajectoryComparisonResponse",
+    "TrajectoryDirection",
+    "TrajectoryForecastRequest",
+    "TrajectoryForecastResponse",
+    "TrajectoryObservationCreate",
+    "TrajectoryObservationResponse",
+    "CounterfactualHorizonComparison",
+    "CounterfactualSimulateRequest",
+    "CounterfactualSimulateResponse",
+    "CounterfactualSimulationResult",
+    "InterventionEvaluation",
+    "InterventionSpec",
 ])
 

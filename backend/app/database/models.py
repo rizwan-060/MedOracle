@@ -13,10 +13,12 @@ Defines all relational data entities:
 - TrainedModels (serialized ML model registry entries)
 """
 
+import re
 import uuid
 from datetime import datetime, timezone
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     Column,
     Date,
     DateTime,
@@ -29,7 +31,7 @@ from sqlalchemy import (
     String,
     Text,
 )
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import relationship, validates
 
 from app.database.session import Base
 
@@ -42,6 +44,12 @@ def generate_uuid() -> str:
 def utc_now() -> datetime:
     """Return current UTC datetime with timezone awareness."""
     return datetime.now(timezone.utc)
+
+
+def normalize_specialty_name(value: Optional[str]) -> str:
+    """Normalize a medical specialty string into a canonical lowercase underscore key."""
+    cleaned = (value or "").strip().lower()
+    return re.sub(r"[^a-z0-9]+", "_", cleaned).strip("_")
 
 
 class User(Base):
@@ -344,16 +352,35 @@ class Doctor(Base):
     """Doctor and clinic directory for clinical second opinion recommendations."""
 
     __tablename__ = "doctors"
+    __table_args__ = (
+        CheckConstraint(
+            "latitude IS NULL OR (latitude >= -90.0 AND latitude <= 90.0)",
+            name="ck_doctors_latitude_range",
+        ),
+        CheckConstraint(
+            "longitude IS NULL OR (longitude >= -180.0 AND longitude <= 180.0)",
+            name="ck_doctors_longitude_range",
+        ),
+        CheckConstraint(
+            "rating >= 0.0 AND rating <= 5.0",
+            name="ck_doctors_rating_range",
+        ),
+        CheckConstraint(
+            "rating_count >= 0",
+            name="ck_doctors_rating_count_non_negative",
+        ),
+    )
 
     id = Column(String(36), primary_key=True, default=generate_uuid)
     name = Column(String(255), nullable=False)
     specialty = Column(String(100), nullable=False, index=True)
+    specialty_normalized = Column(String(100), nullable=False, default="", index=True)
     sub_specialty = Column(String(100), nullable=True)
     qualification = Column(String(255), nullable=True)  # e.g., "MBBS, FCPS (Cardiology)", "MD, FACP"
     experience_years = Column(Integer, nullable=True)  # Years of clinical experience
     hospital_clinic = Column(String(255), nullable=False)
     city = Column(String(100), nullable=False, index=True)
-    area = Column(String(150), nullable=False)
+    area = Column(String(150), nullable=False, index=True)
     address = Column(Text, nullable=True)
     contact_phone = Column(String(50), nullable=True)
     contact_email = Column(String(100), nullable=True)
@@ -362,12 +389,42 @@ class Doctor(Base):
     latitude = Column(Float, nullable=True)
     longitude = Column(Float, nullable=True)
     rating = Column(Float, default=5.0, nullable=False)
+    rating_count = Column(Integer, default=0, nullable=False)
+    # Static directory flag indicating general referral acceptance; NOT live appointment availability.
     is_available = Column(Boolean, default=True, nullable=False)
+
+    # Provenance & verification metadata
+    record_source = Column(String(100), default="manual", nullable=False)
+    is_verified = Column(Boolean, default=False, nullable=False, index=True)
+    is_synthetic = Column(Boolean, default=False, nullable=False, index=True)
+    last_verified_at = Column(DateTime(timezone=True), nullable=True)
+    # Directory lifecycle status (soft-disable without deleting historical references).
+    is_active = Column(Boolean, default=True, nullable=False, index=True)
 
     created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
     updated_at = Column(
         DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
     )
+
+    @validates("specialty")
+    def _validate_specialty(self, key: str, value: str) -> str:
+        cleaned = (value or "").strip()
+        if not cleaned:
+            raise ValueError("specialty must be a non-empty string")
+        self.specialty_normalized = normalize_specialty_name(cleaned)
+        return cleaned
+
+    @validates("latitude")
+    def _validate_latitude(self, key: str, value: float | None) -> float | None:
+        if value is not None and not (-90.0 <= float(value) <= 90.0):
+            raise ValueError(f"latitude must be between -90.0 and 90.0, got {value}")
+        return float(value) if value is not None else None
+
+    @validates("longitude")
+    def _validate_longitude(self, key: str, value: float | None) -> float | None:
+        if value is not None and not (-180.0 <= float(value) <= 180.0):
+            raise ValueError(f"longitude must be between -180.0 and 180.0, got {value}")
+        return float(value) if value is not None else None
 
 
 class TrainedModel(Base):
@@ -450,4 +507,85 @@ class DebateEventRecord(Base):
 
     # Relationship
     analysis_session = relationship("AnalysisSession", back_populates="persisted_debate_events")
+
+
+class DiseaseTrajectoryForecast(Base):
+    """Persisted disease trajectory forecast record with provenance, horizon projections, and uncertainty."""
+
+    __tablename__ = "disease_trajectory_forecasts"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    analysis_session_id = Column(
+        String(36), ForeignKey("analysis_sessions.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    model_version = Column(String(100), nullable=False)
+    model_type = Column(String(60), nullable=False)
+    disease_domain = Column(String(50), default="cardiovascular", nullable=False)
+    overall_direction = Column(String(30), nullable=False)
+    current_risk_percent = Column(Float, nullable=True)
+    epistemic_doubt_score = Column(Float, default=0.0, nullable=False)
+    forecast_payload = Column(JSON, nullable=False)
+    input_evidence_refs = Column(JSON, default=list, nullable=False)
+    safety_warnings_preserved = Column(JSON, default=list, nullable=False)
+
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    # Relationships
+    observations = relationship(
+        "TrajectoryOutcomeObservation",
+        back_populates="forecast",
+        cascade="all, delete-orphan",
+    )
+
+
+class TrajectoryOutcomeObservation(Base):
+    """Subsequent observed clinical outcome recorded against an earlier trajectory forecast."""
+
+    __tablename__ = "trajectory_outcome_observations"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    forecast_id = Column(
+        String(36), ForeignKey("disease_trajectory_forecasts.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id = Column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    observed_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+    actual_outcome_label = Column(Integer, nullable=True)  # 0 or 1
+    observed_risk_percent = Column(Float, nullable=True)
+    observed_biomarkers = Column(JSON, default=dict, nullable=False)
+    notes = Column(Text, nullable=True)
+
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    # Relationships
+    forecast = relationship("DiseaseTrajectoryForecast", back_populates="observations")
+
+
+class CounterfactualScenarioRecord(Base):
+    """Persisted hypothetical counterfactual lifestyle scenario anchored to a baseline trajectory."""
+
+    __tablename__ = "counterfactual_scenarios"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    baseline_forecast_id = Column(
+        String(36), ForeignKey("disease_trajectory_forecasts.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    analysis_session_id = Column(
+        String(36), ForeignKey("analysis_sessions.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    disease_domain = Column(String(50), default="cardiovascular", nullable=False)
+    status = Column(String(40), nullable=False)
+    model_version = Column(String(100), nullable=False)
+    epistemic_doubt_score = Column(Float, default=0.0, nullable=False)
+    interventions_input = Column(JSON, default=list, nullable=False)
+    scenario_payload = Column(JSON, nullable=False)
+
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
 

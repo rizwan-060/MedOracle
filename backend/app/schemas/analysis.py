@@ -7,7 +7,7 @@ import re
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.schemas.debate_events import _find_forbidden_keys
+from app.schemas.debate_events import _find_forbidden_keys, _normalize_payload_key
 
 REASONING_GRAPH_SCHEMA_VERSION = "1.0.0"
 _GRAPH_SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+$")
@@ -439,6 +439,7 @@ class ClinicalGraphPipelineTestResponse(BaseModel):
     recalibration_result: Optional[Dict[str, Any]] = None
     consensus_resolution: Optional[Dict[str, Any]] = None
     audit_transcript: Optional[Dict[str, Any]] = None
+    disease_trajectory: Optional[Dict[str, Any]] = None
     errors: List[str] = Field(default_factory=list)
     warnings: List[str] = Field(default_factory=list)
 
@@ -491,6 +492,43 @@ _SENSITIVE_TEXT_MARKERS = (
     "chain_of_thought:",
 )
 
+_FORBIDDEN_PII_AND_RAW_KEYS = frozenset({
+    "patient_name",
+    "full_name",
+    "ssn",
+    "cnic",
+    "national_id",
+    "phone_number",
+    "email",
+    "date_of_birth",
+    "mrn",
+    "medical_record_number",
+    "raw_clinical_notes",
+    "raw_note",
+    "unfiltered_llm_output",
+    "debug_trace",
+    "environment_vars",
+})
+
+
+def _find_disallowed_export_keys(obj: Any) -> set[str]:
+    matched = set(_find_forbidden_keys(obj))
+    stack: list[Any] = [obj]
+    while stack:
+        curr = stack.pop()
+        if isinstance(curr, dict):
+            for k, v in curr.items():
+                norm = _normalize_payload_key(k)
+                if norm in _FORBIDDEN_PII_AND_RAW_KEYS:
+                    matched.add(norm)
+                if isinstance(v, (dict, list, tuple)):
+                    stack.append(v)
+        elif isinstance(curr, (list, tuple)):
+            for item in curr:
+                if isinstance(item, (dict, list, tuple)):
+                    stack.append(item)
+    return matched
+
 
 def _contains_sensitive_text(obj: Any) -> bool:
     """Detect embedded stack traces or prompt dumps in string values."""
@@ -530,10 +568,10 @@ class ExplainabilityExportRequest(BaseModel):
             self.debate_event_refs,
         ):
             if section is not None:
-                forbidden = _find_forbidden_keys(section)
+                forbidden = _find_disallowed_export_keys(section)
                 if forbidden:
                     raise ValueError(
-                        f"Export request contains forbidden internal reasoning keys: {sorted(forbidden)}"
+                        f"Export request contains forbidden internal reasoning, PII, or raw note keys: {sorted(forbidden)}"
                     )
                 if _contains_sensitive_text(section):
                     raise ValueError("Export request contains disallowed debug or prompt text")

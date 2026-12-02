@@ -701,3 +701,71 @@ def explainability_node(state: ClinicalAgentState) -> Dict[str, Any]:
             },
             "warnings": [f"Explainability graph export failed: {str(exc)}"],
         }
+
+
+def trajectory_node(state: ClinicalAgentState) -> Dict[str, Any]:
+    """Execute Disease Trajectory Forecasting after Step 12 Consensus Resolution."""
+    logger.info("Executing trajectory_node for session: %s", state.get("session_id"))
+    try:
+        from app.agents.disease_trajectory_agent import DiseaseTrajectoryAgent
+
+        agent = DiseaseTrajectoryAgent()
+        long_hist = state.get("longitudinal_history") or {}
+        result = agent.forecast_trajectory(
+            patient_id=state.get("user_id") or "anon",
+            analysis_session_id=state.get("session_id"),
+            lab_history=long_hist.get("lab_history"),
+            symptom_history=long_hist.get("symptom_history"),
+            current_labs=state.get("laboratory_data") or {},
+            current_symptoms=state.get("symptoms_data") or {},
+            medical_history_data=state.get("medical_history_data") or {},
+            clinical_scores=state.get("clinical_scores") or {},
+            ml_predictions=state.get("ml_predictions") or {},
+            consensus_resolution=state.get("consensus_resolution"),
+        )
+        return {
+            "disease_trajectory": result.model_dump(),
+            "current_phase": "trajectory_forecasting_completed",
+            "status": "completed",
+            "completed_at": datetime.now(timezone.utc).isoformat(),
+        }
+    except Exception as exc:
+        logger.error("trajectory_node failed: %s", exc, exc_info=True)
+        return {
+            "errors": [f"DiseaseTrajectoryAgent execution failure: {str(exc)}"],
+            "warnings": ["Disease trajectory forecasting unavailable; consensus output preserved."],
+        }
+
+
+def counterfactual_node(state: ClinicalAgentState) -> Dict[str, Any]:
+    """Execute Counterfactual Lifestyle Simulator against Step 13.2 baseline (Step 13.3)."""
+    logger.info("Executing counterfactual_node for session: %s", state.get("session_id"))
+    try:
+        from app.agents.counterfactual_agent import CounterfactualAgent
+        from app.schemas.counterfactual import InterventionSpec
+        from app.schemas.trajectory import DiseaseTrajectoryResult
+
+        raw_traj = state.get("disease_trajectory")
+        baseline = DiseaseTrajectoryResult.model_validate(raw_traj) if isinstance(raw_traj, dict) else None
+        if baseline is None:
+            return {"counterfactuals": []}
+
+        interventions = [
+            InterventionSpec(intervention_type="physical_activity", parameters={"target_minutes_per_week": 150}),
+            InterventionSpec(intervention_type="dietary_modification", parameters={"diet_pattern": "mediterranean"}),
+            InterventionSpec(intervention_type="sleep_consistency", parameters={"target_hours_per_night": 7.5}),
+        ]
+        agent = CounterfactualAgent()
+        res = agent.simulate_scenarios(
+            interventions=interventions,
+            baseline_forecast=baseline,
+            patient_id=state.get("user_id") or "anon",
+            analysis_session_id=state.get("session_id"),
+            medical_history_data=state.get("medical_history_data") or {},
+        )
+        return {"counterfactuals": [res.model_dump(mode="json")]}
+    except Exception as exc:
+        logger.error("counterfactual_node failed: %s", exc, exc_info=True)
+        return {
+            "warnings": [f"Counterfactual simulation unavailable: {str(exc)}"],
+        }
