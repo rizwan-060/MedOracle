@@ -5,7 +5,7 @@ constructs, strictly preventing raw SQL string concatenation.
 """
 
 from typing import Any, Dict, List, Optional
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -464,27 +464,227 @@ class DoctorRepository:
     def __init__(self, db: Session):
         self.db = db
 
+    @staticmethod
+    def normalize_specialty(specialty: str) -> str:
+        """Return a canonical lowercase underscore-delimited specialty key."""
+        return "_".join((specialty or "").strip().lower().replace("-", " ").split())
+
     def get_by_id(self, doctor_id: str) -> Optional[Doctor]:
         stmt = select(Doctor).where(Doctor.id == doctor_id)
         return self.db.scalars(stmt).first()
 
+    def _apply_directory_filters(
+        self,
+        stmt: Any,
+        *,
+        specialty: Optional[str] = None,
+        city: Optional[str] = None,
+        area: Optional[str] = None,
+        is_active: Optional[bool] = True,
+        is_verified: Optional[bool] = None,
+        include_synthetic: bool = True,
+        is_available: Optional[bool] = None,
+    ) -> Any:
+        if specialty and specialty.strip():
+            norm = self.normalize_specialty(specialty)
+            raw = specialty.strip()
+            stmt = stmt.where(
+                or_(
+                    Doctor.specialty_normalized == norm,
+                    Doctor.specialty.ilike(f"%{raw}%"),
+                )
+            )
+        if city and city.strip():
+            stmt = stmt.where(Doctor.city.ilike(f"%{city.strip()}%"))
+        if area and area.strip():
+            stmt = stmt.where(Doctor.area.ilike(f"%{area.strip()}%"))
+        if is_active is not None:
+            stmt = stmt.where(Doctor.is_active.is_(is_active))
+        if is_verified is not None:
+            stmt = stmt.where(Doctor.is_verified.is_(is_verified))
+        if not include_synthetic:
+            stmt = stmt.where(Doctor.is_synthetic.is_(False))
+        if is_available is not None:
+            stmt = stmt.where(Doctor.is_available.is_(is_available))
+        return stmt
+
+    def list_doctors(
+        self,
+        *,
+        specialty: Optional[str] = None,
+        city: Optional[str] = None,
+        area: Optional[str] = None,
+        is_active: Optional[bool] = True,
+        is_verified: Optional[bool] = None,
+        include_synthetic: bool = True,
+        is_available: Optional[bool] = None,
+        offset: int = 0,
+        limit: int = 50,
+    ) -> List[Doctor]:
+        """List directory entries with optional filters and pagination."""
+        stmt = self._apply_directory_filters(
+            select(Doctor),
+            specialty=specialty,
+            city=city,
+            area=area,
+            is_active=is_active,
+            is_verified=is_verified,
+            include_synthetic=include_synthetic,
+            is_available=is_available,
+        )
+        safe_offset = max(0, offset)
+        safe_limit = max(1, min(limit, 500))
+        stmt = (
+            stmt.order_by(Doctor.rating.desc(), Doctor.name.asc())
+            .offset(safe_offset)
+            .limit(safe_limit)
+        )
+        return list(self.db.scalars(stmt).all())
+
+    def count_doctors(
+        self,
+        *,
+        specialty: Optional[str] = None,
+        city: Optional[str] = None,
+        area: Optional[str] = None,
+        is_active: Optional[bool] = True,
+        is_verified: Optional[bool] = None,
+        include_synthetic: bool = True,
+        is_available: Optional[bool] = None,
+    ) -> int:
+        """Count directory entries matching the given filters."""
+        stmt = self._apply_directory_filters(
+            select(func.count(Doctor.id)),
+            specialty=specialty,
+            city=city,
+            area=area,
+            is_active=is_active,
+            is_verified=is_verified,
+            include_synthetic=include_synthetic,
+            is_available=is_available,
+        )
+        return int(self.db.scalar(stmt) or 0)
+
     def search_by_specialty(
         self, specialty: str, city: Optional[str] = None, limit: int = 10
     ) -> List[Doctor]:
-        stmt = select(Doctor).where(Doctor.is_available.is_(True))
-        if specialty:
-            stmt = stmt.where(Doctor.specialty.ilike(f"%{specialty}%"))
-        if city:
-            stmt = stmt.where(Doctor.city.ilike(f"%{city}%"))
-        stmt = stmt.order_by(Doctor.rating.desc()).limit(limit)
-        return list(self.db.scalars(stmt).all())
+        return self.list_doctors(
+            specialty=specialty,
+            city=city,
+            is_active=True,
+            is_available=True,
+            limit=limit,
+        )
 
     def create(self, **kwargs) -> Doctor:
+        doctor_id = kwargs.get("id")
+        if doctor_id and self.get_by_id(doctor_id) is not None:
+            raise ValueError(f"Doctor with id '{doctor_id}' already exists")
         doctor = Doctor(**kwargs)
         self.db.add(doctor)
-        self.db.commit()
+        try:
+            self.db.commit()
+        except IntegrityError as exc:
+            self.db.rollback()
+            raise ValueError(f"Failed to create doctor: {exc}") from exc
         self.db.refresh(doctor)
         return doctor
+
+    def update(self, doctor_id: str, **kwargs) -> Optional[Doctor]:
+        """Update mutable fields on an existing doctor record."""
+        doctor = self.get_by_id(doctor_id)
+        if doctor is None:
+            return None
+        for key, value in kwargs.items():
+            if hasattr(doctor, key) and key not in {"id", "created_at", "specialty_normalized"}:
+                setattr(doctor, key, value)
+        try:
+            self.db.commit()
+        except IntegrityError as exc:
+            self.db.rollback()
+            raise ValueError(f"Failed to update doctor '{doctor_id}': {exc}") from exc
+        self.db.refresh(doctor)
+        return doctor
+
+    def upsert_batch(self, records: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """Idempotently insert or update doctor records in a single batch transaction."""
+        from app.schemas.doctor import DoctorCreate
+
+        summary: Dict[str, Any] = {
+            "inserted": 0,
+            "updated": 0,
+            "skipped": 0,
+            "failed": 0,
+            "errors": [],
+        }
+        valid_payloads: List[Dict[str, Any]] = []
+        seen_ids: set[str] = set()
+
+        for idx, raw in enumerate(records):
+            if not isinstance(raw, dict):
+                summary["failed"] += 1
+                summary["errors"].append(
+                    {"index": idx, "id": None, "error": "Record must be a JSON object"}
+                )
+                continue
+            try:
+                validated = DoctorCreate(**raw)
+            except Exception as exc:
+                summary["failed"] += 1
+                summary["errors"].append(
+                    {"index": idx, "id": raw.get("id"), "error": str(exc)}
+                )
+                continue
+
+            data = validated.model_dump()
+            doc_id = data.get("id")
+            if doc_id:
+                if doc_id in seen_ids:
+                    summary["skipped"] += 1
+                    continue
+                seen_ids.add(doc_id)
+            valid_payloads.append(data)
+
+        if not valid_payloads:
+            return summary
+
+        ids_to_lookup = [p["id"] for p in valid_payloads if p.get("id")]
+        existing_map: Dict[str, Doctor] = {}
+        if ids_to_lookup:
+            existing_rows = self.db.scalars(
+                select(Doctor).where(Doctor.id.in_(ids_to_lookup))
+            ).all()
+            existing_map = {row.id: row for row in existing_rows}
+
+        for data in valid_payloads:
+            doc_id = data.get("id")
+            if doc_id and doc_id in existing_map:
+                existing = existing_map[doc_id]
+                changed = False
+                for key, value in data.items():
+                    if key == "id":
+                        continue
+                    current = getattr(existing, key)
+                    if current != value:
+                        setattr(existing, key, value)
+                        changed = True
+                if changed:
+                    summary["updated"] += 1
+                else:
+                    summary["skipped"] += 1
+            else:
+                if not doc_id:
+                    data.pop("id", None)
+                self.db.add(Doctor(**data))
+                summary["inserted"] += 1
+
+        try:
+            self.db.commit()
+        except Exception as exc:
+            self.db.rollback()
+            raise RuntimeError(f"Batch doctor upsert failed: {exc}") from exc
+
+        return summary
 
 
 class TrainedModelRepository:
