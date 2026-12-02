@@ -153,6 +153,11 @@ def compare_trajectory_forecasts(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="One or both forecasts not found.")
     if rec_a.user_id != current_user.id or rec_b.user_id != current_user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden: Cannot access another user's forecast.")
+    if rec_a.disease_domain != rec_b.disease_domain:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"Cannot compare forecasts across incompatible disease domains ('{rec_a.disease_domain}' vs '{rec_b.disease_domain}').",
+        )
 
     earlier, later = (rec_a, rec_b) if rec_a.created_at <= rec_b.created_at else (rec_b, rec_a)
     res_earlier = DiseaseTrajectoryResult.model_validate(earlier.forecast_payload)

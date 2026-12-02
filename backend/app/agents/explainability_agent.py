@@ -154,6 +154,7 @@ class ExplainabilityAgent(BaseClinicalAgent):
         recalibration_result: Optional[Dict[str, Any]] = None,
         consensus_resolution: Optional[Dict[str, Any]] = None,
         debate_event_refs: Optional[List[Dict[str, Any]]] = None,
+        disease_trajectory: Optional[Dict[str, Any]] = None,
         verification_mode: str = "verified_session",
     ) -> ReasoningGraphSchema:
         """Build a deterministic, grounded, cycle-free ReasoningGraphSchema."""
@@ -483,6 +484,7 @@ class ExplainabilityAgent(BaseClinicalAgent):
             for ev in (debate_event_refs or [])
             if isinstance(ev, dict) and ev.get("event_id")
         ]
+        traj = disease_trajectory or {}
         _add_node(
             GraphNode(
                 id=consensus_id,
@@ -499,6 +501,8 @@ class ExplainabilityAgent(BaseClinicalAgent):
                     "canonical_transcript_hash": audit_tr.get("canonical_transcript_hash"),
                     "debate_event_count": len(event_refs),
                     "unsupported_specialist_count": len(unsupported_specialists),
+                    "trajectory_forecast_id": traj.get("forecast_id"),
+                    "trajectory_direction": traj.get("overall_direction"),
                 },
                 metadata={
                     "overall_outcome": res.get("overall_outcome"),
@@ -635,6 +639,7 @@ class ExplainabilityAgent(BaseClinicalAgent):
             debate_transcript=state.get("debate_transcript"),
             recalibration_result=state.get("recalibration_result"),
             consensus_resolution=state.get("consensus_resolution"),
+            disease_trajectory=state.get("disease_trajectory"),
         )
 
     @staticmethod

@@ -158,3 +158,24 @@ def test_alembic_migration_004_disease_trajectory_upgrade_and_downgrade(tmp_path
         eng2.dispose()
     finally:
         get_settings.cache_clear()
+
+
+def test_trajectory_compare_rejects_incompatible_disease_domains(client, db_session):
+    """Comparing forecasts across different disease domains (cardiovascular vs diabetes) must return 422."""
+    _, headers = _create_auth_user(db_session, "traj_domain@example.com")
+    r1 = client.post(
+        "/api/v1/trajectory/forecast",
+        headers=headers,
+        json={"disease_domain": "cardiovascular", "current_risk_percent": 18.0},
+    )
+    r2 = client.post(
+        "/api/v1/trajectory/forecast",
+        headers=headers,
+        json={"disease_domain": "diabetes", "current_risk_percent": 22.0},
+    )
+    assert r1.status_code == 200 and r2.status_code == 200
+    f1 = r1.json()["forecast"]["forecast_id"]
+    f2 = r2.json()["forecast"]["forecast_id"]
+
+    cmp_res = client.get(f"/api/v1/trajectory/compare/{f1}/{f2}", headers=headers)
+    assert cmp_res.status_code == 422

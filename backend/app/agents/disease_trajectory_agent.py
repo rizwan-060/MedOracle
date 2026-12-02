@@ -5,6 +5,7 @@ to project future clinical trajectories without overriding safety alerts or
 fabricating missing clinical history.
 """
 
+from datetime import datetime, timezone
 import logging
 from typing import Any, Dict, List, Optional
 
@@ -42,11 +43,12 @@ class DiseaseTrajectoryAgent:
         epistemic_doubt_score: Optional[float] = None,
     ) -> DiseaseTrajectoryResult:
         """Execute longitudinal extraction and trajectory projection."""
+        now_iso = datetime.now(timezone.utc).isoformat()
         combined_labs = list(lab_history or [])
         if current_labs:
             combined_labs.append({
                 "id": f"current_{analysis_session_id or 'lab'}",
-                "test_date": current_labs.get("test_date") or current_labs.get("timestamp") or "2026-11-25T00:00:00Z",
+                "test_date": current_labs.get("test_date") or current_labs.get("timestamp") or now_iso,
                 "biomarkers": current_labs,
             })
 
@@ -54,7 +56,7 @@ class DiseaseTrajectoryAgent:
         if current_symptoms and (current_symptoms.get("severity") is not None or current_symptoms.get("symptoms")):
             combined_symptoms.append({
                 "id": f"current_{analysis_session_id or 'sym'}",
-                "created_at": current_symptoms.get("timestamp") or "2026-11-25T00:00:00Z",
+                "created_at": current_symptoms.get("timestamp") or now_iso,
                 "severity": current_symptoms.get("severity"),
             })
 
