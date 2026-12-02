@@ -507,3 +507,28 @@ class TrajectoryOutcomeObservation(Base):
     # Relationships
     forecast = relationship("DiseaseTrajectoryForecast", back_populates="observations")
 
+
+class CounterfactualScenarioRecord(Base):
+    """Persisted hypothetical counterfactual lifestyle scenario anchored to a baseline trajectory."""
+
+    __tablename__ = "counterfactual_scenarios"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    baseline_forecast_id = Column(
+        String(36), ForeignKey("disease_trajectory_forecasts.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    analysis_session_id = Column(
+        String(36), ForeignKey("analysis_sessions.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    disease_domain = Column(String(50), default="cardiovascular", nullable=False)
+    status = Column(String(40), nullable=False)
+    model_version = Column(String(100), nullable=False)
+    epistemic_doubt_score = Column(Float, default=0.0, nullable=False)
+    interventions_input = Column(JSON, default=list, nullable=False)
+    scenario_payload = Column(JSON, nullable=False)
+
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+
