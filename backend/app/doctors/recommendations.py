@@ -30,9 +30,22 @@ EMERGENCY_CARE_WARNING = (
 )
 
 _KNOWN_URGENCY_VALUES = frozenset(
-    {"routine", "low", "prompt", "moderate", "urgent", "high", "emergent", "emergency", "immediate", "undetermined"}
+    {
+        "routine",
+        "low",
+        "prompt",
+        "moderate",
+        "urgent",
+        "high",
+        "emergent",
+        "emergency",
+        "immediate",
+        "undetermined",
+        "unknown",
+    }
 )
 _EMERGENCY_URGENCY_VALUES = frozenset({"emergent", "emergency", "immediate"})
+_INACTIVE_WARNING_STATES = frozenset({"RESOLVED", "SUPERSEDED"})
 
 # Bayesian rating damping parameters:
 # damped_rating = (rating_count * rating + PRIOR_WEIGHT * PRIOR_MEAN) / (rating_count + PRIOR_WEIGHT)
@@ -57,9 +70,11 @@ class RecommendationEngineResult:
     """Complete output of the Step 14.2 recommendation engine."""
 
     urgency: str
+    original_urgency: Optional[str]
     is_emergency: bool
     emergency_warning: Optional[str]
     mapping_result: SpecialtyMappingResult
+    matched_before_radius_filter: int
     total_eligible: int
     ranked_doctors: List[RankedDoctor]
     disclaimer: str = MANDATORY_DISCLAIMER
@@ -80,28 +95,40 @@ def bayesian_weighted_rating(rating: Optional[float], rating_count: Optional[int
 def resolve_urgency_and_emergency(
     session_urgency: Optional[str],
     consensus_verdict: Optional[Dict[str, Any]],
-) -> Tuple[str, bool, Optional[str]]:
-    """Preserve authoritative session urgency without recalculating or downgrading."""
+) -> Tuple[str, Optional[str], bool, Optional[str]]:
+    """Preserve authoritative session urgency and distinguish missing vs unknown vs unsupported.
+
+    Emergency status is triggered ONLY by:
+    - Authoritative urgency in {'emergent', 'emergency', 'immediate'}, OR
+    - An active clinical_safety_warning whose level is 'emergent' (or 'emergency'/'immediate').
+    A safety_critical_diagnoses entry or 'urgent' level alone does not escalate to emergency.
+    """
+    original_urgency = session_urgency if isinstance(session_urgency, str) and session_urgency.strip() else None
     raw = str(session_urgency or "").strip().lower()
-    urgency = raw if raw in _KNOWN_URGENCY_VALUES else "unknown"
+
+    if not raw:
+        urgency = "missing"
+    elif raw in _KNOWN_URGENCY_VALUES:
+        urgency = raw
+    else:
+        urgency = "unsupported"
 
     is_emergency = urgency in _EMERGENCY_URGENCY_VALUES
     if isinstance(consensus_verdict, dict):
         warnings = consensus_verdict.get("clinical_safety_warnings") or []
         if isinstance(warnings, list):
             for w in warnings:
-                if isinstance(w, dict) and str(w.get("level") or "").strip().lower() in {
-                    "emergent",
-                    "emergency",
-                    "urgent",
-                }:
+                if not isinstance(w, dict):
+                    continue
+                lifecycle = str(w.get("lifecycle_state") or "ACTIVE").strip().upper()
+                if lifecycle in _INACTIVE_WARNING_STATES:
+                    continue
+                level = str(w.get("level") or "").strip().lower()
+                if level in _EMERGENCY_URGENCY_VALUES:
                     is_emergency = True
                     break
-        safety_crit = consensus_verdict.get("safety_critical_diagnoses") or []
-        if isinstance(safety_crit, list) and len(safety_crit) > 0:
-            is_emergency = True
 
-    return urgency, is_emergency, (EMERGENCY_CARE_WARNING if is_emergency else None)
+    return urgency, original_urgency, is_emergency, (EMERGENCY_CARE_WARNING if is_emergency else None)
 
 
 def _is_production_eligible(doctor: Doctor) -> bool:
@@ -125,7 +152,17 @@ def recommend_doctors_for_consensus(
     offset: int = 0,
     limit: int = 5,
 ) -> RecommendationEngineResult:
-    """Match, filter, and deterministically rank verified doctors for a consensus verdict."""
+    """Match, filter, and deterministically rank verified doctors for a consensus verdict.
+
+    Execution order:
+    1. Validate coordinates & radius.
+    2. Preserve authoritative urgency and check emergent-level warnings.
+    3. Resolve specialties deterministically from consensus.
+    4. Query production-eligible doctors (active, verified, non-synthetic, available).
+    5. Apply geographic radius filter when patient coordinates are supplied.
+    6. Rank all eligible in-scope candidates deterministically.
+    7. Paginate (offset, limit) after ranking.
+    """
     has_coords = patient_lat is not None or patient_lng is not None
     if has_coords:
         if patient_lat is None or patient_lng is None:
@@ -134,7 +171,7 @@ def recommend_doctors_for_consensus(
     if radius_km <= 0.0 or radius_km > 500.0:
         raise ValueError("radius_km must be between 0 (exclusive) and 500.")
 
-    urgency, is_emergency, emergency_warning = resolve_urgency_and_emergency(
+    urgency, original_urgency, is_emergency, emergency_warning = resolve_urgency_and_emergency(
         session_urgency, consensus_verdict
     )
     mapping_result = map_consensus_to_specialties(consensus_verdict)
@@ -142,9 +179,11 @@ def recommend_doctors_for_consensus(
     if not mapping_result.matches:
         return RecommendationEngineResult(
             urgency=urgency,
+            original_urgency=original_urgency,
             is_emergency=is_emergency,
             emergency_warning=emergency_warning,
             mapping_result=mapping_result,
+            matched_before_radius_filter=0,
             total_eligible=0,
             ranked_doctors=[],
         )
@@ -165,6 +204,7 @@ def recommend_doctors_for_consensus(
             if existing is None or match.priority < existing[1].priority:
                 candidates_by_id[doc.id] = (doc, match)
 
+    matched_before_radius = len(candidates_by_id)
     ranked_all: List[RankedDoctor] = []
     for doc, match in candidates_by_id.values():
         dist_km = compute_doctor_distance_km(
@@ -192,12 +232,6 @@ def recommend_doctors_for_consensus(
             )
         )
 
-    # Deterministic ranking:
-    # 1. Specialty relevance priority (lower = more directly matched to primary finding)
-    # 2. Geographic distance in km when coordinates are supplied (closer first)
-    # 3. Bayesian damped rating (higher first)
-    # 4. Review count (higher first)
-    # 5. Doctor ID ascending (deterministic tie-break)
     ranked_all.sort(
         key=lambda r: (
             r.specialty_match.priority,
@@ -208,17 +242,18 @@ def recommend_doctors_for_consensus(
         )
     )
 
-    total_eligible = len(ranked_all)
+    total_in_scope = len(ranked_all)
     safe_offset = max(0, offset)
     safe_limit = max(1, min(limit, 50))
     paged = ranked_all[safe_offset : safe_offset + safe_limit]
 
     return RecommendationEngineResult(
         urgency=urgency,
+        original_urgency=original_urgency,
         is_emergency=is_emergency,
         emergency_warning=emergency_warning,
         mapping_result=mapping_result,
-        total_eligible=total_eligible,
+        matched_before_radius_filter=matched_before_radius,
+        total_eligible=total_in_scope,
         ranked_doctors=paged,
     )
-

@@ -106,9 +106,21 @@ class DoctorRecommendationResponse(BaseModel):
     is_uncertain_consensus: bool = False
     uncertainty_note: Optional[str] = None
     urgency: str
+    original_urgency: Optional[str] = None
     is_emergency: bool = False
     emergency_warning: Optional[str] = None
-    total_eligible: int = 0
+    matched_before_radius_filter: int = Field(
+        0,
+        description="Count of eligible verified doctors matching resolved specialties before geographic radius filtering.",
+    )
+    total_matched_in_scope: int = Field(
+        0,
+        description="Count of eligible verified doctors matching specialties and geographic radius before pagination.",
+    )
+    total_eligible: int = Field(
+        0,
+        description="Alias of total_matched_in_scope for backward compatibility.",
+    )
     offset: int = 0
     limit: int = 5
     doctors: List[DoctorRecommendationItem] = Field(default_factory=list)

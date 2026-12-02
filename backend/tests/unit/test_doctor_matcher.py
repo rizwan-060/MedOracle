@@ -42,7 +42,13 @@ def db_session():
     [
         ("coronary_artery_disease", "cardiology"),
         ("type_2_diabetes", "endocrinology"),
-        ("findrisc_high_risk", "endocrinology"),
+        ("acute_coronary_syndrome", "cardiology"),
+        ("findrisc_high_risk", "general_practice"),
+        ("framingham_risk", "general_practice"),
+        ("routine_screening", "general_practice"),
+        ("hypertension", "internal_medicine"),
+        ("dyslipidemia", "internal_medicine"),
+        ("hyperglycemia", "internal_medicine"),
         ("chronic_kidney_disease", "nephrology"),
         ("copd_exacerbation", "pulmonology"),
         ("cerebrovascular_tia", "neurology"),
@@ -92,13 +98,65 @@ def test_specialty_mapping_multiple_unknown_missing_and_uncertain():
     uncertain = map_consensus_to_specialties(
         {
             "overall_outcome": "unresolved_divergence",
-            "differential_diagnoses": ["hypertension"],
+            "differential_diagnoses": ["coronary_artery_disease"],
             "global_epistemic_doubt_score": 0.72,
         }
     )
     assert uncertain.is_uncertain_consensus is True
     assert uncertain.uncertainty_note is not None
     assert "Non-definitive" in uncertain.matches[0].reason
+
+    # Insufficient evidence with no confirmed primary/safety-critical findings -> honest no-match
+    insuff = map_consensus_to_specialties(
+        {
+            "overall_outcome": "insufficient_evidence",
+            "differential_diagnoses": ["coronary_artery_disease"],
+            "global_epistemic_doubt_score": 0.85,
+        }
+    )
+    assert insuff.is_uncertain_consensus is True
+    assert insuff.matches == []
+
+
+def test_emergency_detection_and_urgency_preservation():
+    from app.doctors.recommendations import resolve_urgency_and_emergency
+
+    # 1. Genuine emergency urgency
+    urg, orig, is_emg, warn = resolve_urgency_and_emergency("emergent", {})
+    assert urg == "emergent" and orig == "emergent" and is_emg is True and warn == EMERGENCY_CARE_WARNING
+
+    # 2. Explicitly emergency-level active safety warning
+    urg2, _, is_emg2, warn2 = resolve_urgency_and_emergency(
+        "moderate",
+        {"clinical_safety_warnings": [{"condition_name": "DKA", "level": "emergent", "lifecycle_state": "ACTIVE"}]},
+    )
+    assert urg2 == "moderate" and is_emg2 is True and warn2 == EMERGENCY_CARE_WARNING
+
+    # 3. Safety-critical diagnosis WITHOUT emergency-level urgency or emergent warning -> NOT emergency
+    urg3, _, is_emg3, warn3 = resolve_urgency_and_emergency(
+        "urgent",
+        {"safety_critical_diagnoses": ["Unstable Angina"], "clinical_safety_warnings": []},
+    )
+    assert urg3 == "urgent" and is_emg3 is False and warn3 is None
+
+    # 4. Non-emergency urgent finding -> NOT emergency
+    urg4, _, is_emg4, warn4 = resolve_urgency_and_emergency(
+        "urgent",
+        {"clinical_safety_warnings": [{"condition_name": "Hypertension", "level": "urgent", "lifecycle_state": "ACTIVE"}]},
+    )
+    assert urg4 == "urgent" and is_emg4 is False and warn4 is None
+
+    # 5. Resolved emergent warning -> NOT active emergency
+    urg5, _, is_emg5, _ = resolve_urgency_and_emergency(
+        "routine",
+        {"clinical_safety_warnings": [{"condition_name": "ACS", "level": "emergent", "lifecycle_state": "RESOLVED"}]},
+    )
+    assert urg5 == "routine" and is_emg5 is False
+
+    # 6. Missing vs undetermined vs unsupported urgency preservation
+    assert resolve_urgency_and_emergency(None, {})[:3] == ("missing", None, False)
+    assert resolve_urgency_and_emergency("undetermined", {})[:3] == ("undetermined", "undetermined", False)
+    assert resolve_urgency_and_emergency("priority_alpha", {})[:3] == ("unsupported", "priority_alpha", False)
 
 
 def test_haversine_and_coordinate_validation():
@@ -340,4 +398,38 @@ def test_ranking_priority_distance_bayesian_rating_and_ties(db_session):
     )
     assert all(r.distance_km is None for r in no_coord_res.ranked_doctors)
     assert any(r.doctor.id == "doc-cardio-nocoords" for r in no_coord_res.ranked_doctors)
+    assert res.matched_before_radius_filter == 5
+    assert res.total_eligible == 4
+
+    # Pagination slices ranked list without altering order
+    page_1 = recommend_doctors_for_consensus(
+        db_session,
+        consensus_verdict={
+            "overall_outcome": "strong_consensus",
+            "primary_diagnoses": ["coronary_artery_disease"],
+            "secondary_diagnoses": ["type_2_diabetes"],
+        },
+        session_urgency="emergent",
+        patient_lat=31.5120,
+        patient_lng=74.3487,
+        radius_km=15.0,
+        offset=0,
+        limit=2,
+    )
+    page_2 = recommend_doctors_for_consensus(
+        db_session,
+        consensus_verdict={
+            "overall_outcome": "strong_consensus",
+            "primary_diagnoses": ["coronary_artery_disease"],
+            "secondary_diagnoses": ["type_2_diabetes"],
+        },
+        session_urgency="emergent",
+        patient_lat=31.5120,
+        patient_lng=74.3487,
+        radius_km=15.0,
+        offset=2,
+        limit=2,
+    )
+    assert [r.doctor.id for r in page_1.ranked_doctors] + [r.doctor.id for r in page_2.ranked_doctors] == ordered_ids
+    assert page_1.total_eligible == 4 and page_2.total_eligible == 4
 

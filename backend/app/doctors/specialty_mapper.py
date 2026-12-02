@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from app.database.models import normalize_specialty_name
 
@@ -44,167 +44,170 @@ class SpecialtyMappingResult:
     uncertainty_note: Optional[str]
 
 
+# Ordered from specific established disease categories to general primary/internal care.
+# Isolated risk factors and screening scores (e.g., Framingham, FINDRISC, dyslipidemia,
+# uncomplicated hypertension, hyperglycemia) map to General Practice or Internal Medicine
+# rather than automatically triggering sub-specialist referrals.
 DEFAULT_SPECIALTY_RULES: Tuple[SpecialtyMappingRule, ...] = (
     SpecialtyMappingRule(
-        rule_id="rule_cardiology",
-        disease_category="cardiovascular",
+        rule_id="rule_cardiology_established",
+        disease_category="cardiovascular_disease",
         keywords=(
-            "cardiovascular",
-            "coronary",
+            "coronary_artery_disease",
             "acute_coronary_syndrome",
-            "acs",
-            "angina",
             "myocardial_infarction",
-            "hypertension",
-            "hypertensive",
+            "angina",
+            "hypertensive_emergency",
             "heart_failure",
             "arrhythmia",
             "atrial_fibrillation",
             "atherosclerosis",
-            "dyslipidemia",
-            "cardiac",
-            "framingham",
+            "cardiovascular_disease",
+            "cardiomyopathy",
+            "valvular",
         ),
         target_specialty=normalize_specialty_name("Cardiology"),
         specialty_label="Cardiology",
-        reason_template="Matched Cardiology for consensus cardiovascular finding '{source}'.",
+        reason_template="Matched Cardiology for established/acute cardiovascular finding '{source}'.",
         priority=1,
     ),
     SpecialtyMappingRule(
-        rule_id="rule_endocrinology",
-        disease_category="glycemic_endocrine",
+        rule_id="rule_endocrinology_established",
+        disease_category="glycemic_endocrine_disease",
         keywords=(
-            "diabetes",
-            "type_2_diabetes",
             "type_1_diabetes",
+            "type_2_diabetes",
+            "diabetes_mellitus",
             "diabetic_ketoacidosis",
             "dka",
-            "hhs",
             "hyperosmolar",
-            "hyperglycemia",
-            "hypoglycemia",
-            "prediabetes",
-            "glycemic",
-            "hba1c",
-            "findrisc",
-            "thyroid",
-            "endocrine",
-            "metabolic_syndrome",
-            "insulin_resistance",
+            "hhs",
+            "hypothyroidism",
+            "hyperthyroidism",
+            "thyroid_disease",
+            "endocrine_disorder",
         ),
         target_specialty=normalize_specialty_name("Endocrinology"),
         specialty_label="Endocrinology",
-        reason_template="Matched Endocrinology for consensus glycemic/endocrine finding '{source}'.",
+        reason_template="Matched Endocrinology for established/acute endocrine condition '{source}'.",
         priority=1,
     ),
     SpecialtyMappingRule(
-        rule_id="rule_nephrology",
-        disease_category="renal",
+        rule_id="rule_nephrology_established",
+        disease_category="renal_disease",
         keywords=(
-            "renal",
-            "kidney",
             "chronic_kidney_disease",
             "ckd",
+            "renal_failure",
             "nephropathy",
             "acute_kidney_injury",
             "aki",
+            "glomerulonephritis",
             "proteinuria",
-            "albuminuria",
-            "egfr",
-            "ckd_epi",
         ),
         target_specialty=normalize_specialty_name("Nephrology"),
         specialty_label="Nephrology",
-        reason_template="Matched Nephrology for consensus renal finding '{source}'.",
+        reason_template="Matched Nephrology for established/acute renal condition '{source}'.",
         priority=1,
     ),
     SpecialtyMappingRule(
-        rule_id="rule_pulmonology",
-        disease_category="respiratory",
+        rule_id="rule_pulmonology_established",
+        disease_category="respiratory_disease",
         keywords=(
-            "pulmonary",
-            "respiratory",
             "asthma",
             "copd",
             "pneumonia",
-            "bronchitis",
-            "dyspnea",
-            "hypoxemia",
-            "pleural",
+            "pulmonary_embolism",
+            "pulmonary_fibrosis",
+            "respiratory_failure",
+            "bronchiectasis",
+            "pleural_effusion",
         ),
         target_specialty=normalize_specialty_name("Pulmonology"),
         specialty_label="Pulmonology",
-        reason_template="Matched Pulmonology for consensus respiratory finding '{source}'.",
+        reason_template="Matched Pulmonology for established/acute respiratory condition '{source}'.",
         priority=1,
     ),
     SpecialtyMappingRule(
-        rule_id="rule_neurology",
-        disease_category="neurological",
+        rule_id="rule_neurology_established",
+        disease_category="neurological_disease",
         keywords=(
-            "neurological",
-            "neurology",
             "stroke",
             "tia",
             "cerebrovascular",
-            "migraine",
             "seizure",
             "epilepsy",
-            "neuropathy",
-            "vertigo",
+            "migraine",
+            "peripheral_neuropathy",
+            "parkinson",
+            "multiple_sclerosis",
         ),
         target_specialty=normalize_specialty_name("Neurology"),
         specialty_label="Neurology",
-        reason_template="Matched Neurology for consensus neurological finding '{source}'.",
+        reason_template="Matched Neurology for established/acute neurological condition '{source}'.",
         priority=1,
     ),
     SpecialtyMappingRule(
-        rule_id="rule_gastroenterology",
-        disease_category="gastrointestinal",
+        rule_id="rule_gastroenterology_established",
+        disease_category="gastrointestinal_disease",
         keywords=(
-            "gastrointestinal",
-            "gastro",
             "gastritis",
             "gerd",
             "hepatitis",
             "cirrhosis",
-            "gastroenteritis",
             "peptic_ulcer",
             "pancreatitis",
-            "hepatic",
-            "bowel",
+            "inflammatory_bowel_disease",
+            "ibd",
+            "celiac",
         ),
         target_specialty=normalize_specialty_name("Gastroenterology"),
         specialty_label="Gastroenterology",
-        reason_template="Matched Gastroenterology for consensus gastrointestinal finding '{source}'.",
+        reason_template="Matched Gastroenterology for established/acute gastrointestinal condition '{source}'.",
         priority=1,
     ),
     SpecialtyMappingRule(
-        rule_id="rule_internal_medicine",
-        disease_category="general_multisystem",
+        rule_id="rule_internal_medicine_risk_or_multisystem",
+        disease_category="cardiometabolic_risk_or_multisystem",
         keywords=(
+            "hypertension",
+            "essential_hypertension",
+            "dyslipidemia",
+            "hyperlipidemia",
+            "hyperglycemia",
+            "metabolic_syndrome",
             "multisystem",
             "systemic",
-            "general_internal",
             "internal_medicine",
             "undifferentiated",
         ),
         target_specialty=normalize_specialty_name("Internal Medicine"),
         specialty_label="Internal Medicine",
-        reason_template="Matched Internal Medicine for multisystem/general consensus finding '{source}'.",
+        reason_template=(
+            "Matched Internal Medicine for risk factor or multisystem finding '{source}' "
+            "(general physician management rather than automatic sub-specialist referral)."
+        ),
         priority=2,
     ),
     SpecialtyMappingRule(
-        rule_id="rule_general_practice",
-        disease_category="primary_care",
+        rule_id="rule_general_practice_screening",
+        disease_category="screening_or_primary_care",
         keywords=(
+            "framingham",
+            "findrisc",
+            "prediabetes",
+            "impaired_fasting_glucose",
+            "routine_screening",
+            "preventive_screening",
             "general_practice",
             "primary_care",
-            "routine_screening",
-            "preventive_general",
         ),
         target_specialty=normalize_specialty_name("General Practice"),
         specialty_label="General Practice",
-        reason_template="Matched General Practice for primary-care consensus category '{source}'.",
+        reason_template=(
+            "Matched General Practice for screening score or primary-care finding '{source}' "
+            "(routine follow-up rather than automatic sub-specialist referral)."
+        ),
         priority=3,
     ),
 )
@@ -255,15 +258,19 @@ def _extract_consensus_categories(
     return extracted
 
 
+def _rule_matches(norm_cat: str, rule: SpecialtyMappingRule) -> bool:
+    return any(kw == norm_cat or kw in norm_cat for kw in rule.keywords)
+
+
 def map_consensus_to_specialties(
     consensus_verdict: Optional[Dict[str, Any]],
     rules: Sequence[SpecialtyMappingRule] = DEFAULT_SPECIALTY_RULES,
 ) -> SpecialtyMappingResult:
     """Deterministically map consensus disease categories/findings to normalized specialties.
 
+    - Distinguishes established disease categories from screening scores and isolated risk factors.
     - Preserves source category and rationale for every match.
-    - Handles unknown, missing, conflicting, or uncertain consensus safely without
-      fabricating diagnoses or inflating severity.
+    - Handles unknown, missing, insufficient, or uncertain consensus safely without guessing.
     """
     if not isinstance(consensus_verdict, dict) or not consensus_verdict:
         return SpecialtyMappingResult(
@@ -287,6 +294,21 @@ def map_consensus_to_specialties(
         )
 
     categories = _extract_consensus_categories(consensus_verdict)
+    has_confirmed_or_safety = any(
+        field in {"primary_diagnoses", "safety_critical_diagnoses", "clinical_safety_warnings"}
+        for field, _, _ in categories
+    )
+    if outcome == "insufficient_evidence" and not has_confirmed_or_safety:
+        return SpecialtyMappingResult(
+            matches=[],
+            unmatched_categories=[raw for _, raw, _ in categories],
+            is_uncertain_consensus=True,
+            uncertainty_note=(
+                "Consensus overall_outcome is 'insufficient_evidence' with no confirmed "
+                "primary or safety-critical diagnoses; returning no specialty match rather than guessing."
+            ),
+        )
+
     matches_by_specialty: Dict[str, SpecialtyMatch] = {}
     unmatched: List[str] = []
 
@@ -295,27 +317,31 @@ def map_consensus_to_specialties(
         if not norm_cat:
             continue
 
-        matched_any = False
+        matched_rule: Optional[SpecialtyMappingRule] = None
         for rule in rules:
-            if any(kw in norm_cat or norm_cat in kw for kw in rule.keywords):
-                matched_any = True
-                effective_prio = base_prio + rule.priority
-                reason = rule.reason_template.format(source=raw_cat)
-                if is_uncertain:
-                    reason += " (Non-definitive: consensus carries unresolved uncertainty.)"
-                existing = matches_by_specialty.get(rule.target_specialty)
-                if existing is None or effective_prio < existing.priority:
-                    matches_by_specialty[rule.target_specialty] = SpecialtyMatch(
-                        specialty_key=rule.target_specialty,
-                        specialty_label=rule.specialty_label,
-                        source_category=raw_cat,
-                        source_field=source_field,
-                        reason=reason,
-                        priority=effective_prio,
-                        rule_id=rule.rule_id,
-                    )
-        if not matched_any:
+            if _rule_matches(norm_cat, rule):
+                matched_rule = rule
+                break
+
+        if matched_rule is None:
             unmatched.append(raw_cat)
+            continue
+
+        effective_prio = base_prio + matched_rule.priority
+        reason = matched_rule.reason_template.format(source=raw_cat)
+        if is_uncertain:
+            reason += " (Non-definitive: consensus carries unresolved uncertainty.)"
+        existing = matches_by_specialty.get(matched_rule.target_specialty)
+        if existing is None or effective_prio < existing.priority:
+            matches_by_specialty[matched_rule.target_specialty] = SpecialtyMatch(
+                specialty_key=matched_rule.target_specialty,
+                specialty_label=matched_rule.specialty_label,
+                source_category=raw_cat,
+                source_field=source_field,
+                reason=reason,
+                priority=effective_prio,
+                rule_id=matched_rule.rule_id,
+            )
 
     ordered_matches = sorted(
         matches_by_specialty.values(),
@@ -328,4 +354,3 @@ def map_consensus_to_specialties(
         is_uncertain_consensus=is_uncertain,
         uncertainty_note=uncertainty_note,
     )
-

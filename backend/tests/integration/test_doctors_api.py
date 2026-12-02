@@ -156,12 +156,20 @@ def test_recommendations_tenant_isolation_and_validation_errors(client, db_sessi
     )
     sess_no_verdict = _create_session(db_session, user_a.id, verdict=None)
 
-    # Cross-tenant access -> 403
+    # Cross-tenant access and nonexistent session ID must return identical 403 response (no enumeration)
     res_forbidden = client.get(
         f"/api/v1/doctors/recommendations?session_id={sess_a.id}",
         headers=headers_b,
     )
+    res_nonexistent = client.get(
+        "/api/v1/doctors/recommendations?session_id=nonexistent-session-999999",
+        headers=headers_b,
+    )
     assert res_forbidden.status_code == 403
+    assert res_nonexistent.status_code == 403
+    body_forbidden = {k: v for k, v in res_forbidden.json().items() if k != "timestamp"}
+    body_nonexistent = {k: v for k, v in res_nonexistent.json().items() if k != "timestamp"}
+    assert body_forbidden == body_nonexistent
 
     # User B has no completed consensus session -> 404
     res_missing_ctx = client.get("/api/v1/doctors/recommendations", headers=headers_b)
