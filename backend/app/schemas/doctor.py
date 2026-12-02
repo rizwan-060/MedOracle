@@ -79,12 +79,42 @@ class DoctorResponse(DoctorBase):
     model_config = ConfigDict(from_attributes=True)
 
 
-class DoctorRecommendationResponse(BaseModel):
-    """Doctor recommendations matched to consensus verdict."""
+class SpecialtyMatchSchema(BaseModel):
+    """Explainable specialty match derived from consensus findings."""
 
-    specialty: str
+    specialty_key: str
+    specialty_label: str
+    source_category: str
+    source_field: str
+    reason: str
+
+
+class DoctorRecommendationItem(DoctorResponse):
+    """Eligible verified doctor entry with match and ranking explanations."""
+
+    matched_specialty: str
+    match_reasons: List[str] = Field(default_factory=list)
+
+
+class DoctorRecommendationResponse(BaseModel):
+    """Doctor recommendations matched to authoritative session consensus."""
+
+    session_id: str
+    specialty: Optional[str] = None
+    matched_specialties: List[SpecialtyMatchSchema] = Field(default_factory=list)
+    unmatched_categories: List[str] = Field(default_factory=list)
+    is_uncertain_consensus: bool = False
+    uncertainty_note: Optional[str] = None
     urgency: str
-    recommended_doctors: List[DoctorResponse]
+    is_emergency: bool = False
+    emergency_warning: Optional[str] = None
+    total_eligible: int = 0
+    offset: int = 0
+    limit: int = 5
+    doctors: List[DoctorRecommendationItem] = Field(default_factory=list)
+    recommended_doctors: List[DoctorRecommendationItem] = Field(default_factory=list)
     disclaimer: str = (
-        "Doctor recommendations are provided for second opinion referral and decision support."
+        "Doctor recommendations are informational only, do not constitute a clinical diagnosis "
+        "or treatment plan, and are provided solely to support seeking a qualified healthcare "
+        "professional for a second opinion."
     )
