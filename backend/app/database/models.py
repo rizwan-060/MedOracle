@@ -13,6 +13,7 @@ Defines all relational data entities:
 - TrainedModels (serialized ML model registry entries)
 """
 
+import re
 import uuid
 from datetime import datetime, timezone
 from sqlalchemy import (
@@ -43,6 +44,12 @@ def generate_uuid() -> str:
 def utc_now() -> datetime:
     """Return current UTC datetime with timezone awareness."""
     return datetime.now(timezone.utc)
+
+
+def normalize_specialty_name(value: Optional[str]) -> str:
+    """Normalize a medical specialty string into a canonical lowercase underscore key."""
+    cleaned = (value or "").strip().lower()
+    return re.sub(r"[^a-z0-9]+", "_", cleaned).strip("_")
 
 
 class User(Base):
@@ -383,6 +390,7 @@ class Doctor(Base):
     longitude = Column(Float, nullable=True)
     rating = Column(Float, default=5.0, nullable=False)
     rating_count = Column(Integer, default=0, nullable=False)
+    # Static directory flag indicating general referral acceptance; NOT live appointment availability.
     is_available = Column(Boolean, default=True, nullable=False)
 
     # Provenance & verification metadata
@@ -390,6 +398,7 @@ class Doctor(Base):
     is_verified = Column(Boolean, default=False, nullable=False, index=True)
     is_synthetic = Column(Boolean, default=False, nullable=False, index=True)
     last_verified_at = Column(DateTime(timezone=True), nullable=True)
+    # Directory lifecycle status (soft-disable without deleting historical references).
     is_active = Column(Boolean, default=True, nullable=False, index=True)
 
     created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
@@ -402,7 +411,7 @@ class Doctor(Base):
         cleaned = (value or "").strip()
         if not cleaned:
             raise ValueError("specialty must be a non-empty string")
-        self.specialty_normalized = "_".join(cleaned.lower().replace("-", " ").split())
+        self.specialty_normalized = normalize_specialty_name(cleaned)
         return cleaned
 
     @validates("latitude")

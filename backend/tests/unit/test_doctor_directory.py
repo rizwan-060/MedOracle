@@ -165,13 +165,13 @@ def test_filters_pagination_and_update(db_session):
         is_active=False,
     )
 
-    assert repo.count_doctors(specialty="cardiology") == 2
+    assert repo.count_doctors(specialty="cardiology", include_synthetic=True, is_verified=None) == 2
     assert len(repo.list_doctors(specialty="Cardiology", city="Lahore", area="Gulberg")) == 1
     assert len(repo.list_doctors(is_verified=True, include_synthetic=False)) == 1
-    assert len(repo.list_doctors(is_active=False, specialty="internal_medicine")) == 1
+    assert len(repo.list_doctors(is_active=False, is_verified=None, include_synthetic=True, specialty="internal_medicine")) == 1
 
-    page_1 = repo.list_doctors(specialty="cardiology", offset=0, limit=1)
-    page_2 = repo.list_doctors(specialty="cardiology", offset=1, limit=1)
+    page_1 = repo.list_doctors(specialty="cardiology", is_verified=None, include_synthetic=True, offset=0, limit=1)
+    page_2 = repo.list_doctors(specialty="cardiology", is_verified=None, include_synthetic=True, offset=1, limit=1)
     assert len(page_1) == 1 and page_1[0].id == "doc-f-1"
     assert len(page_2) == 1 and page_2[0].id == "doc-f-2"
 
@@ -196,7 +196,12 @@ def test_seed_doctors_idempotency_and_provenance(db_session):
     assert second["failed"] == 0
 
     repo = DoctorRepository(db_session)
-    all_docs = repo.list_doctors(limit=50)
+    # Default production-safe query must return ZERO synthetic/unverified records
+    assert repo.list_doctors(limit=50) == []
+    assert repo.list_verified_active_doctors(limit=50) == []
+    assert repo.count_doctors() == 0
+
+    all_docs = repo.list_doctors(is_verified=None, include_synthetic=True, limit=50)
     assert len(all_docs) == 10
     assert all(d.is_synthetic is True for d in all_docs)
     assert all(d.is_verified is False for d in all_docs)
@@ -354,6 +359,175 @@ def test_alembic_migration_006_upgrade_downgrade(tmp_path, monkeypatch):
         command.upgrade(alembic_cfg, "006_doctor_directory_metadata")
         cols_re = {c["name"] for c in inspect(engine).get_columns("doctors")}
         assert "specialty_normalized" in cols_re
+    finally:
+        engine.dispose()
+        monkeypatch.delenv("DATABASE_URL", raising=False)
+        get_settings.cache_clear()
+
+
+def test_production_safe_queries_never_return_synthetic_unverified_or_inactive(db_session):
+    repo = DoctorRepository(db_session)
+    repo.create(
+        id="doc-prod-ok",
+        name="Dr. Verified Active",
+        specialty="Cardiology",
+        hospital_clinic="Verified Hospital",
+        city="Lahore",
+        area="Gulberg",
+        is_active=True,
+        is_verified=True,
+        is_synthetic=False,
+        is_available=True,
+    )
+    repo.create(
+        id="doc-prod-syn",
+        name="Dr. Synthetic Verified Flag",
+        specialty="Cardiology",
+        hospital_clinic="Synthetic Hospital",
+        city="Lahore",
+        area="Gulberg",
+        is_active=True,
+        is_verified=True,
+        is_synthetic=True,
+        is_available=True,
+    )
+    repo.create(
+        id="doc-prod-unver",
+        name="Dr. Unverified",
+        specialty="Cardiology",
+        hospital_clinic="Unverified Hospital",
+        city="Lahore",
+        area="Gulberg",
+        is_active=True,
+        is_verified=False,
+        is_synthetic=False,
+        is_available=True,
+    )
+    repo.create(
+        id="doc-prod-inact",
+        name="Dr. Inactive",
+        specialty="Cardiology",
+        hospital_clinic="Inactive Hospital",
+        city="Lahore",
+        area="Gulberg",
+        is_active=False,
+        is_verified=True,
+        is_synthetic=False,
+        is_available=True,
+    )
+
+    default_list = repo.list_doctors(specialty="Cardiology")
+    prod_list = repo.list_verified_active_doctors(specialty="Cardiology")
+    assert [d.id for d in default_list] == ["doc-prod-ok"]
+    assert [d.id for d in prod_list] == ["doc-prod-ok"]
+    assert repo.count_doctors(specialty="Cardiology") == 1
+
+    assert repo.get_verified_by_id("doc-prod-ok") is not None
+    assert repo.get_verified_by_id("doc-prod-syn") is None
+    assert repo.get_verified_by_id("doc-prod-unver") is None
+    assert repo.get_verified_by_id("doc-prod-inact") is None
+
+    # No silent fallback to synthetic when no verified doctor matches a specialty
+    assert repo.list_verified_active_doctors(specialty="Neurology") == []
+
+
+def test_specialty_normalization_across_all_write_paths(db_session):
+    repo = DoctorRepository(db_session)
+    doc = repo.create(
+        id="doc-norm-1",
+        name="Dr. Norm",
+        specialty="  Cardio-Thoracic & Vascular  ",
+        specialty_normalized="tampered_value",
+        hospital_clinic="Clinic",
+        city="Lahore",
+        area="Gulberg",
+        is_active=True,
+        is_verified=True,
+        is_synthetic=False,
+    )
+    assert doc.specialty == "Cardio-Thoracic & Vascular"
+    assert doc.specialty_normalized == "cardio_thoracic_vascular"
+
+    updated = repo.update("doc-norm-1", specialty="  INTERNAL   MEDICINE ")
+    assert updated is not None
+    assert updated.specialty_normalized == "internal_medicine"
+
+    repo.upsert_batch(
+        [
+            {
+                "id": "doc-norm-1",
+                "name": "Dr. Norm",
+                "specialty": "Obstetrics, Gynecology!",
+                "hospital_clinic": "Clinic",
+                "city": "Lahore",
+                "area": "Gulberg",
+                "is_active": True,
+                "is_verified": True,
+                "is_synthetic": False,
+            },
+            {
+                "id": "doc-norm-2",
+                "name": "Dr. Norm 2",
+                "specialty": "internal_medicine",
+                "hospital_clinic": "Clinic 2",
+                "city": "Lahore",
+                "area": "DHA",
+                "is_active": True,
+                "is_verified": True,
+                "is_synthetic": False,
+            },
+        ]
+    )
+    assert repo.get_by_id("doc-norm-1").specialty_normalized == "obstetrics_gynecology"
+    assert repo.get_by_id("doc-norm-2").specialty_normalized == "internal_medicine"
+
+
+def test_alembic_migration_006_preserves_preexisting_legacy_columns(tmp_path, monkeypatch):
+    from app.core.config import get_settings
+
+    db_file = tmp_path / "legacy_cols_test.db"
+    db_url = f"sqlite:///{db_file.as_posix()}"
+
+    backend_dir = Path(__file__).resolve().parents[2]
+    alembic_cfg = Config(str(backend_dir / "alembic.ini"))
+    alembic_cfg.set_main_option("script_location", str(backend_dir / "migrations"))
+    alembic_cfg.set_main_option("sqlalchemy.url", db_url)
+    monkeypatch.setenv("DATABASE_URL", db_url)
+    get_settings.cache_clear()
+
+    engine = create_engine(db_url)
+    try:
+        command.upgrade(alembic_cfg, "005_counterfactual_scenarios")
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE doctors ADD COLUMN qualification VARCHAR(255)"))
+            conn.execute(text("ALTER TABLE doctors ADD COLUMN experience_years INTEGER"))
+            conn.execute(text("ALTER TABLE doctors ADD COLUMN consultation_fee FLOAT"))
+            conn.execute(text("ALTER TABLE doctors ADD COLUMN available_days JSON NOT NULL DEFAULT '[]'"))
+            conn.execute(
+                text(
+                    "INSERT INTO doctors "
+                    "(id, name, specialty, qualification, experience_years, consultation_fee, available_days, hospital_clinic, city, area, rating, is_available, created_at, updated_at) "
+                    "VALUES ('legacy-doc', 'Dr. Legacy', '  Internal   Medicine ', 'FCPS', 15, 3000.0, '[\"Monday\"]', 'Legacy Clinic', 'Lahore', 'Model Town', 4.8, 1, '2026-12-01T00:00:00', '2026-12-01T00:00:00')"
+                )
+            )
+
+        command.upgrade(alembic_cfg, "006_doctor_directory_metadata")
+        with engine.connect() as conn:
+            row = conn.execute(
+                text("SELECT specialty_normalized, qualification, experience_years FROM doctors WHERE id = 'legacy-doc'")
+            ).first()
+            assert row == ("internal_medicine", "FCPS", 15)
+
+        command.downgrade(alembic_cfg, "005_counterfactual_scenarios")
+        cols_after_down = {c["name"] for c in inspect(engine).get_columns("doctors")}
+        assert {"qualification", "experience_years", "consultation_fee", "available_days"}.issubset(cols_after_down)
+        assert "specialty_normalized" not in cols_after_down
+
+        with engine.connect() as conn:
+            row_after = conn.execute(
+                text("SELECT qualification, experience_years, consultation_fee FROM doctors WHERE id = 'legacy-doc'")
+            ).first()
+            assert row_after == ("FCPS", 15, 3000.0)
     finally:
         engine.dispose()
         monkeypatch.delenv("DATABASE_URL", raising=False)

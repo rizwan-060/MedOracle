@@ -26,6 +26,7 @@ from app.database.models import (
     TrajectoryOutcomeObservation,
     TrainedModel,
     User,
+    normalize_specialty_name,
 )
 
 
@@ -467,10 +468,21 @@ class DoctorRepository:
     @staticmethod
     def normalize_specialty(specialty: str) -> str:
         """Return a canonical lowercase underscore-delimited specialty key."""
-        return "_".join((specialty or "").strip().lower().replace("-", " ").split())
+        return normalize_specialty_name(specialty)
 
     def get_by_id(self, doctor_id: str) -> Optional[Doctor]:
+        """Fetch any doctor record by primary ID (admin/seeding lookup)."""
         stmt = select(Doctor).where(Doctor.id == doctor_id)
+        return self.db.scalars(stmt).first()
+
+    def get_verified_by_id(self, doctor_id: str) -> Optional[Doctor]:
+        """Fetch a doctor by ID only if active, verified, and non-synthetic."""
+        stmt = select(Doctor).where(
+            Doctor.id == doctor_id,
+            Doctor.is_active.is_(True),
+            Doctor.is_verified.is_(True),
+            Doctor.is_synthetic.is_(False),
+        )
         return self.db.scalars(stmt).first()
 
     def _apply_directory_filters(
@@ -515,13 +527,18 @@ class DoctorRepository:
         city: Optional[str] = None,
         area: Optional[str] = None,
         is_active: Optional[bool] = True,
-        is_verified: Optional[bool] = None,
-        include_synthetic: bool = True,
+        is_verified: Optional[bool] = True,
+        include_synthetic: bool = False,
         is_available: Optional[bool] = None,
         offset: int = 0,
         limit: int = 50,
     ) -> List[Doctor]:
-        """List directory entries with optional filters and pagination."""
+        """List directory entries with safe production defaults and optional pagination.
+
+        Defaults enforce active, verified, non-synthetic records. Development/testing callers
+        must explicitly pass ``include_synthetic=True`` and/or ``is_verified=None``.
+        Note: ``is_available`` is a static referral-acceptance flag, not live slot booking.
+        """
         stmt = self._apply_directory_filters(
             select(Doctor),
             specialty=specialty,
@@ -541,6 +558,32 @@ class DoctorRepository:
         )
         return list(self.db.scalars(stmt).all())
 
+    def list_verified_active_doctors(
+        self,
+        *,
+        specialty: Optional[str] = None,
+        city: Optional[str] = None,
+        area: Optional[str] = None,
+        is_available: Optional[bool] = True,
+        offset: int = 0,
+        limit: int = 50,
+    ) -> List[Doctor]:
+        """Production-safe referral query enforcing active, verified, non-synthetic doctors.
+
+        Never falls back to synthetic or unverified records when no verified doctors match.
+        """
+        return self.list_doctors(
+            specialty=specialty,
+            city=city,
+            area=area,
+            is_active=True,
+            is_verified=True,
+            include_synthetic=False,
+            is_available=is_available,
+            offset=offset,
+            limit=limit,
+        )
+
     def count_doctors(
         self,
         *,
@@ -548,11 +591,11 @@ class DoctorRepository:
         city: Optional[str] = None,
         area: Optional[str] = None,
         is_active: Optional[bool] = True,
-        is_verified: Optional[bool] = None,
-        include_synthetic: bool = True,
+        is_verified: Optional[bool] = True,
+        include_synthetic: bool = False,
         is_available: Optional[bool] = None,
     ) -> int:
-        """Count directory entries matching the given filters."""
+        """Count directory entries matching the given filters (production-safe defaults)."""
         stmt = self._apply_directory_filters(
             select(func.count(Doctor.id)),
             specialty=specialty,
@@ -568,15 +611,19 @@ class DoctorRepository:
     def search_by_specialty(
         self, specialty: str, city: Optional[str] = None, limit: int = 10
     ) -> List[Doctor]:
+        """Legacy specialty lookup (excludes synthetic records; prefer list_verified_active_doctors)."""
         return self.list_doctors(
             specialty=specialty,
             city=city,
             is_active=True,
+            is_verified=None,
+            include_synthetic=False,
             is_available=True,
             limit=limit,
         )
 
     def create(self, **kwargs) -> Doctor:
+        kwargs.pop("specialty_normalized", None)
         doctor_id = kwargs.get("id")
         if doctor_id and self.get_by_id(doctor_id) is not None:
             raise ValueError(f"Doctor with id '{doctor_id}' already exists")
