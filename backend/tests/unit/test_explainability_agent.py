@@ -136,7 +136,7 @@ def test_langgraph_pipeline_populates_reasoning_graph_without_breaking_phase():
         use_cache=False,
     )
     final_state = run_clinical_graph(state)
-    assert final_state["current_phase"] == "consensus_resolution_completed"
+    assert final_state["current_phase"] in ("consensus_resolution_completed", "trajectory_forecasting_completed")
     rg = final_state.get("reasoning_graph")
     assert isinstance(rg, dict)
     assert rg["root_node_id"] == "consensus:verdict"

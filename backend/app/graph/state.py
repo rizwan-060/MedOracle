@@ -47,6 +47,10 @@ class ClinicalAgentState(TypedDict, total=False):
     # Explainable Reasoning Graph (Step 13.1)
     reasoning_graph: Optional[Dict[str, Any]]
 
+    # Disease Trajectory Forecasting (Step 13.2)
+    longitudinal_history: Optional[Dict[str, Any]]
+    disease_trajectory: Optional[Dict[str, Any]]
+
     # Workflow Status Tracking
     current_phase: str
     status: str
@@ -87,6 +91,8 @@ def create_initial_graph_state(
         "consensus_resolution": None,
         "audit_transcript": None,
         "reasoning_graph": None,
+        "longitudinal_history": None,
+        "disease_trajectory": None,
         "agent_outputs": [],
         "errors": [],
         "warnings": [],
