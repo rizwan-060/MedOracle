@@ -126,3 +126,61 @@ def test_langgraph_counterfactual_integration_and_failure_isolation(monkeypatch)
     out = graph_nodes.counterfactual_node({"session_id": "sess-cf-err", "disease_trajectory": final_state["disease_trajectory"]})
     assert "Counterfactual simulation unavailable" in out["warnings"][0]
 
+
+def test_counterfactual_individual_interventions_duplicates_and_determinism():
+    """Verify every individual intervention, duplicate/contradictory rejection, and deterministic repeatability."""
+    from app.agents.disease_trajectory_agent import DiseaseTrajectoryAgent
+
+    baseline = DiseaseTrajectoryAgent().forecast_trajectory(
+        patient_id="pat-det",
+        current_risk_percent=25.0,
+    )
+    agent = CounterfactualAgent()
+
+    # 1. Each individual supported intervention
+    for itype, params in [
+        ("physical_activity", {"target_minutes_per_week": 150}),
+        ("smoking_cessation", {"target_status": "quit"}),
+        ("dietary_modification", {"diet_pattern": "dash"}),
+        ("sleep_consistency", {"target_hours_per_night": 7.5}),
+    ]:
+        res = agent.simulate_scenarios(
+            baseline_forecast=baseline,
+            medical_history_data={"smoking_status": "current"},
+            interventions=[InterventionSpec(intervention_type=itype, parameters=params)],
+        )
+        assert res.status == "completed"
+        assert res.is_clinically_validated is False
+        assert res.horizon_comparisons[0].delta_risk_percent < 0.0
+
+    # 2. Below-threshold intervention (not_applicable vs baseline)
+    no_op = agent.simulate_scenarios(
+        baseline_forecast=baseline,
+        interventions=[InterventionSpec(intervention_type="physical_activity", parameters={"target_minutes_per_week": 30})],
+    )
+    assert no_op.status == "not_applicable"
+    assert no_op.horizon_comparisons == []
+
+    # 3. Duplicate / contradictory interventions in same scenario are marked invalid, not double-counted
+    dup = agent.simulate_scenarios(
+        baseline_forecast=baseline,
+        interventions=[
+            InterventionSpec(intervention_type="smoking_cessation", parameters={"target_status": "quit"}),
+            InterventionSpec(intervention_type="smoking_cessation", parameters={"target_status": "reduced"}),
+        ],
+    )
+    assert dup.status == "partial_unsupported"
+    assert dup.interventions_evaluated[0].status == "applied"
+    assert dup.interventions_evaluated[1].status == "invalid"
+
+    # 4. Repeated identical runs produce identical numerical comparisons
+    r1 = agent.simulate_scenarios(
+        baseline_forecast=baseline,
+        interventions=[InterventionSpec(intervention_type="dietary_modification", parameters={"diet_pattern": "mediterranean"})],
+    )
+    r2 = agent.simulate_scenarios(
+        baseline_forecast=baseline,
+        interventions=[InterventionSpec(intervention_type="dietary_modification", parameters={"diet_pattern": "mediterranean"})],
+    )
+    assert [c.model_dump() for c in r1.horizon_comparisons] == [c.model_dump() for c in r2.horizon_comparisons]
+

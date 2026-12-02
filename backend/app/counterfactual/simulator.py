@@ -82,8 +82,22 @@ class CounterfactualLifestyleSimulator:
         assumptions: List[str] = []
         evidence_refs: List[str] = list(baseline_forecast.input_evidence_references or [])
         applied_drifts: List[float] = []
+        seen_types: set[str] = set()
 
         for spec in interventions:
+            itype_norm = spec.intervention_type.strip().lower()
+            if itype_norm in seen_types:
+                evaluations.append(
+                    InterventionEvaluation(
+                        intervention_type=itype_norm,
+                        status="invalid",
+                        supported=False,
+                        evidence_strength="insufficient",
+                        reason=f"Duplicate or conflicting intervention '{itype_norm}' in the same scenario.",
+                    )
+                )
+                continue
+            seen_types.add(itype_norm)
             ev = self._evaluate_intervention(spec, medical_history_data=medical_history_data)
             evaluations.append(ev)
             assumptions.extend(ev.assumptions)

@@ -57,6 +57,8 @@ class CounterfactualSimulationResult(BaseModel):
     disease_domain: str = "cardiovascular"
     status: str  # "completed", "partial_unsupported", "unsupported", "insufficient_baseline_data"
     model_version: str
+    is_clinically_validated: bool = False
+    effect_unit: str = "risk_percentage_points_per_30d_heuristic"
     baseline_direction: str
     counterfactual_direction: str
     interventions_evaluated: List[InterventionEvaluation] = Field(default_factory=list)
