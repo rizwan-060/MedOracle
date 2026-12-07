@@ -53,9 +53,23 @@ class SymptomSearchAndChips extends StatelessWidget {
                     controller: controller,
                     onChanged: onQueryChanged,
                     onSubmitted: (_) => onAdd(),
-                    decoration: const InputDecoration(
+                    textInputAction: TextInputAction.done,
+                    decoration: InputDecoration(
                       hintText: 'Search symptoms...',
+                      hintStyle: AssessmentType.sans(
+                        13,
+                        FontWeight.w400,
+                        AppColors.intakeSlateDark.withValues(alpha: 0.55),
+                      ),
+                      filled: false,
+                      isDense: true,
+                      contentPadding: EdgeInsets.zero,
                       border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      disabledBorder: InputBorder.none,
+                      errorBorder: InputBorder.none,
+                      focusedErrorBorder: InputBorder.none,
                     ),
                     style: AssessmentType.sans(
                       13,

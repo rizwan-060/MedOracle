@@ -22,26 +22,80 @@ class SymptomsReviewScreen extends ConsumerStatefulWidget {
       _SymptomsReviewScreenState();
 }
 
-class _SymptomsReviewScreenState extends ConsumerState<SymptomsReviewScreen> {
+class _SymptomsReviewScreenState extends ConsumerState<SymptomsReviewScreen>
+    with WidgetsBindingObserver {
   late final TextEditingController _symptomController;
   late final TextEditingController _triggerController;
   late final TextEditingController _notesController;
 
+  final ScrollController _scrollController = ScrollController();
+  final FocusNode _triggerFocus = FocusNode();
+  final FocusNode _notesFocus = FocusNode();
+  final GlobalKey _triggerInputKey = GlobalKey();
+  final GlobalKey _notesKey = GlobalKey();
+
+  double _lastViewInsetsBottom = 0;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final As3SymptomsState state = ref.read(as3SymptomsProvider);
     _symptomController = TextEditingController(text: state.symptomQuery);
     _triggerController = TextEditingController(text: state.triggerDraft);
     _notesController = TextEditingController(text: state.notes);
+    _triggerFocus.addListener(_onTriggerFocusChanged);
+    _notesFocus.addListener(_onNotesFocusChanged);
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _triggerFocus.removeListener(_onTriggerFocusChanged);
+    _notesFocus.removeListener(_onNotesFocusChanged);
+    _scrollController.dispose();
+    _triggerFocus.dispose();
+    _notesFocus.dispose();
     _symptomController.dispose();
     _triggerController.dispose();
     _notesController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeMetrics() {
+    super.didChangeMetrics();
+    if (_triggerFocus.hasFocus) {
+      _scrollTargetIntoView(_triggerInputKey);
+    } else if (_notesFocus.hasFocus) {
+      _scrollTargetIntoView(_notesKey);
+    }
+  }
+
+  void _onTriggerFocusChanged() {
+    if (_triggerFocus.hasFocus) {
+      _scrollTargetIntoView(_triggerInputKey);
+    }
+  }
+
+  void _onNotesFocusChanged() {
+    if (_notesFocus.hasFocus) {
+      _scrollTargetIntoView(_notesKey);
+    }
+  }
+
+  void _scrollTargetIntoView(GlobalKey key) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final BuildContext? targetContext = key.currentContext;
+      if (targetContext == null) return;
+      Scrollable.ensureVisible(
+        targetContext,
+        alignment: 0.85,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+      );
+    });
   }
 
   void _addSymptom(As3SymptomsController controller) {
@@ -52,6 +106,32 @@ class _SymptomsReviewScreenState extends ConsumerState<SymptomsReviewScreen> {
   void _addTrigger(As3SymptomsController controller, String value) {
     controller.addCustomTrigger(value.isEmpty ? _triggerController.text : value);
     _triggerController.clear();
+    _triggerFocus.unfocus();
+  }
+
+  void _openTriggerInput(As3SymptomsController controller) {
+    controller.toggleTriggerInput();
+    _triggerController.clear();
+    setState(() {});
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (ref.read(as3SymptomsProvider).triggerInputOpen) {
+        _triggerFocus.requestFocus();
+        _scrollTargetIntoView(_triggerInputKey);
+      }
+    });
+  }
+
+  void _openNotesInput(As3SymptomsController controller) {
+    controller.toggleNotes();
+    setState(() {});
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (ref.read(as3SymptomsProvider).notesOpen) {
+        _notesFocus.requestFocus();
+        _scrollTargetIntoView(_notesKey);
+      }
+    });
   }
 
   @override
@@ -59,9 +139,21 @@ class _SymptomsReviewScreenState extends ConsumerState<SymptomsReviewScreen> {
     final As3SymptomsState state = ref.watch(as3SymptomsProvider);
     final As3SymptomsController controller =
         ref.read(as3SymptomsProvider.notifier);
+    final double viewInsetsBottom = MediaQuery.of(context).viewInsets.bottom;
+
+    if (viewInsetsBottom != _lastViewInsetsBottom) {
+      _lastViewInsetsBottom = viewInsetsBottom;
+      if (viewInsetsBottom > 0) {
+        if (_triggerFocus.hasFocus || state.triggerInputOpen) {
+          _scrollTargetIntoView(_triggerInputKey);
+        } else if (_notesFocus.hasFocus || state.notesOpen) {
+          _scrollTargetIntoView(_notesKey);
+        }
+      }
+    }
 
     return Scaffold(
-      resizeToAvoidBottomInset: false,
+      resizeToAvoidBottomInset: true,
       backgroundColor: AppColors.canvasBackground,
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -73,7 +165,9 @@ class _SymptomsReviewScreenState extends ConsumerState<SymptomsReviewScreen> {
           ),
           Expanded(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
+              controller: _scrollController,
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: EdgeInsets.fromLTRB(24, 28, 24, 24 + viewInsetsBottom),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
@@ -159,20 +253,20 @@ class _SymptomsReviewScreenState extends ConsumerState<SymptomsReviewScreen> {
                     customTriggers: state.customTriggers,
                     inputOpen: state.triggerInputOpen,
                     draftController: _triggerController,
+                    triggerFocusNode: _triggerFocus,
+                    triggerInputKey: _triggerInputKey,
                     onToggle: controller.toggleTrigger,
-                    onToggleInput: () {
-                      controller.toggleTriggerInput();
-                      _triggerController.clear();
-                      setState(() {});
-                    },
+                    onToggleInput: () => _openTriggerInput(controller),
                     onDraftChanged: controller.setTriggerDraft,
                     onAdd: (String value) => _addTrigger(controller, value),
                   ),
                   const SizedBox(height: 36),
                   NotesPill(
+                    key: _notesKey,
                     open: state.notesOpen,
                     controller: _notesController,
-                    onToggle: controller.toggleNotes,
+                    focusNode: _notesFocus,
+                    onToggle: () => _openNotesInput(controller),
                     onChanged: controller.setNotes,
                   ),
                 ],

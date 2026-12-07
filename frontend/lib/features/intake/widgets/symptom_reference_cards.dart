@@ -133,6 +133,8 @@ class TriggersCard extends StatelessWidget {
     required this.customTriggers,
     required this.inputOpen,
     required this.draftController,
+    this.triggerFocusNode,
+    this.triggerInputKey,
     required this.onToggle,
     required this.onToggleInput,
     required this.onDraftChanged,
@@ -143,6 +145,8 @@ class TriggersCard extends StatelessWidget {
   final List<String> customTriggers;
   final bool inputOpen;
   final TextEditingController draftController;
+  final FocusNode? triggerFocusNode;
+  final Key? triggerInputKey;
   final ValueChanged<String> onToggle;
   final VoidCallback onToggleInput;
   final ValueChanged<String> onDraftChanged;
@@ -160,67 +164,80 @@ class TriggersCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: 342,
-      height: 187,
+      constraints: const BoxConstraints(minHeight: 187),
       padding: const EdgeInsets.all(21),
       decoration: _cardDecoration,
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           const _CardHeading('Triggers'),
           const SizedBox(height: 4),
           const _Subheading('Optional. Tap any that apply, or add your own.'),
           const SizedBox(height: 12),
-          Expanded(
-            child: SingleChildScrollView(
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: <Widget>[
-                  for (final String trigger in presets)
-                    _TriggerChip(
-                      label: trigger,
-                      selected: selected.contains(trigger),
-                      onTap: () => onToggle(trigger),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: <Widget>[
+              for (final String trigger in presets)
+                _TriggerChip(
+                  label: trigger,
+                  selected: selected.contains(trigger),
+                  onTap: () => onToggle(trigger),
+                ),
+              for (final String trigger in customTriggers)
+                _TriggerChip(
+                  label: trigger,
+                  selected: selected.contains(trigger),
+                  onTap: () => onToggle(trigger),
+                ),
+              if (inputOpen)
+                SizedBox(
+                  key: triggerInputKey,
+                  width: 120,
+                  height: 38,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: AppColors.cardSurface,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: AppColors.headerText),
                     ),
-                  for (final String trigger in customTriggers)
-                    _TriggerChip(
-                      label: trigger,
-                      selected: selected.contains(trigger),
-                      onTap: () => onToggle(trigger),
-                    ),
-                  if (inputOpen)
-                    SizedBox(
-                      width: 120,
-                      height: 38,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        decoration: BoxDecoration(
-                          color: AppColors.cardSurface,
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: AppColors.headerText),
+                    child: TextField(
+                      controller: draftController,
+                      focusNode: triggerFocusNode,
+                      onChanged: onDraftChanged,
+                      onSubmitted: onAdd,
+                      textInputAction: TextInputAction.done,
+                      decoration: InputDecoration(
+                        hintText: 'Add trigger',
+                        hintStyle: AssessmentType.sans(
+                          13,
+                          FontWeight.w400,
+                          AppColors.intakeSlateDark.withValues(alpha: 0.55),
                         ),
-                        child: TextField(
-                          controller: draftController,
-                          onChanged: onDraftChanged,
-                          onSubmitted: onAdd,
-                          textInputAction: TextInputAction.done,
-                          decoration: const InputDecoration(
-                            hintText: 'Add trigger',
-                            border: InputBorder.none,
-                          ),
-                          style: AssessmentType.sans(
-                            13,
-                            FontWeight.w500,
-                            AppColors.intakeSlateDarkest,
-                          ),
-                        ),
+                        filled: false,
+                        isDense: true,
+                        contentPadding: EdgeInsets.zero,
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        disabledBorder: InputBorder.none,
+                        errorBorder: InputBorder.none,
+                        focusedErrorBorder: InputBorder.none,
                       ),
-                    )
-                  else
-                    _AddTriggerPill(onTap: onToggleInput),
-                ],
-              ),
-            ),
+                      style: AssessmentType.sans(
+                        13,
+                        FontWeight.w500,
+                        AppColors.intakeSlateDarkest,
+                      ),
+                    ),
+                  ),
+                )
+              else
+                _AddTriggerPill(onTap: onToggleInput),
+            ],
           ),
         ],
       ),
@@ -233,12 +250,14 @@ class NotesPill extends StatelessWidget {
     super.key,
     required this.open,
     required this.controller,
+    this.focusNode,
     required this.onToggle,
     required this.onChanged,
   });
 
   final bool open;
   final TextEditingController controller;
+  final FocusNode? focusNode;
   final VoidCallback onToggle;
   final ValueChanged<String> onChanged;
 
@@ -249,6 +268,7 @@ class NotesPill extends StatelessWidget {
       height: 48,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 18),
+        alignment: Alignment.center,
         decoration: BoxDecoration(
           color: AppColors.cardSurface,
           borderRadius: BorderRadius.circular(999),
@@ -257,11 +277,25 @@ class NotesPill extends StatelessWidget {
         child: open
             ? TextField(
                 controller: controller,
+                focusNode: focusNode,
                 onChanged: onChanged,
                 textInputAction: TextInputAction.done,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   hintText: 'Additional notes',
+                  hintStyle: AssessmentType.sans(
+                    14,
+                    FontWeight.w400,
+                    AppColors.intakeSlateDark.withValues(alpha: 0.55),
+                  ),
+                  filled: false,
+                  isDense: true,
+                  contentPadding: EdgeInsets.zero,
                   border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  disabledBorder: InputBorder.none,
+                  errorBorder: InputBorder.none,
+                  focusedErrorBorder: InputBorder.none,
                 ),
                 style: AssessmentType.sans(
                   14,
