@@ -7,7 +7,7 @@ import 'assessment_type.dart';
 
 enum ClinicalStatusSheetKind { surgery, allergy, notes }
 
-/// Opens the 265px bottom sheet used by the done-state detail tiles.
+/// Opens the keyboard-aware bottom sheet used by the done-state detail tiles.
 Future<void> showClinicalStatusSheet({
   required BuildContext context,
   required ClinicalStatusSheetKind kind,
@@ -16,17 +16,15 @@ Future<void> showClinicalStatusSheet({
     context: context,
     backgroundColor: AppColors.cardSurface,
     barrierColor: AppColors.intakeInk.withValues(alpha: 0.45),
-    isScrollControlled: false,
+    isScrollControlled: true,
+    useSafeArea: true,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.only(
         topLeft: Radius.circular(24),
         topRight: Radius.circular(24),
       ),
     ),
-    builder: (BuildContext context) => SizedBox(
-      height: 265,
-      child: ClinicalStatusEditorSheet(kind: kind),
-    ),
+    builder: (BuildContext context) => ClinicalStatusEditorSheet(kind: kind),
   );
 }
 
@@ -77,7 +75,7 @@ class _ClinicalStatusEditorSheetState
   String get _hint => switch (widget.kind) {
         ClinicalStatusSheetKind.surgery => 'e.g., Appendectomy',
         ClinicalStatusSheetKind.allergy => 'e.g., Penicillin',
-        ClinicalStatusSheetKind.notes => '',
+        ClinicalStatusSheetKind.notes => 'Add any additional details...',
       };
 
   void _add() {
@@ -104,110 +102,145 @@ class _ClinicalStatusEditorSheetState
       ClinicalStatusSheetKind.allergy => state.allergies,
       ClinicalStatusSheetKind.notes => const <String>[],
     };
+    final double viewInsetsBottom = MediaQuery.of(context).viewInsets.bottom;
+    final double maxHeight = MediaQuery.of(context).size.height * 0.85;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          SizedBox(
-            height: 24,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                _title,
-                maxLines: 1,
-                style: AssessmentType.sans(
-                  17,
-                  FontWeight.w700,
-                  AppColors.intakeInk,
-                ),
-              ),
-            ),
-          ),
-          if (_subtitle.isNotEmpty) ...<Widget>[
-            const SizedBox(height: 4),
-            SizedBox(
-              height: 18,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  _subtitle,
-                  maxLines: 1,
-                  style: AssessmentType.sans(
-                    13,
-                    FontWeight.w400,
-                    AppColors.textMuted,
+      padding: EdgeInsets.only(bottom: viewInsetsBottom),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxHeight),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              SizedBox(
+                height: 24,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    _title,
+                    maxLines: 1,
+                    style: AssessmentType.sans(
+                      17,
+                      FontWeight.w700,
+                      AppColors.intakeInk,
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
-          const SizedBox(height: 12),
-          if (isNotes)
-            SizedBox(
-              height: 104,
-              child: TextField(
-                controller: _controller,
-                maxLines: 4,
-                onChanged: ref.read(clinicalStatusProvider.notifier).setNotes,
-                decoration: _fieldDecoration(''),
-              ),
-            )
-          else
-            SizedBox(
-              height: 48,
-              child: TextField(
-                controller: _controller,
-                decoration: _fieldDecoration(_hint),
-              ),
-            ),
-          const SizedBox(height: 10),
-          if (!isNotes)
-            SizedBox(
-              height: 30,
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: items
-                    .map(
-                      (String item) => _Chip(
-                        label: item,
-                        onRemove: () {
-                          if (widget.kind == ClinicalStatusSheetKind.surgery) {
-                            ref
-                                .read(clinicalStatusProvider.notifier)
-                                .removeSurgery(item);
-                          } else {
-                            ref
-                                .read(clinicalStatusProvider.notifier)
-                                .removeAllergy(item);
-                          }
-                        },
+              if (_subtitle.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 4),
+                SizedBox(
+                  height: 18,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      _subtitle,
+                      maxLines: 1,
+                      style: AssessmentType.sans(
+                        13,
+                        FontWeight.w400,
+                        AppColors.textMuted,
                       ),
-                    )
-                    .toList(),
-              ),
-            ),
-          const Spacer(),
-          if (!isNotes)
-            Row(
-              children: <Widget>[
-                SizedBox(
-                  width: 167,
-                  height: 44,
-                  child: _SheetButton(
-                    label: 'Add',
-                    fill: AppColors.headerText,
-                    textColor: AppColors.cardSurface,
-                    onTap: _add,
+                    ),
                   ),
                 ),
-                const SizedBox(width: 12),
+              ],
+              const SizedBox(height: 12),
+              if (isNotes)
+                TextField(
+                  controller: _controller,
+                  minLines: 4,
+                  maxLines: 6,
+                  onChanged: ref.read(clinicalStatusProvider.notifier).setNotes,
+                  decoration: _fieldDecoration(_hint),
+                  style: AssessmentType.sans(
+                    13.5,
+                    FontWeight.w400,
+                    AppColors.intakeInk,
+                    height: 20 / 13.5,
+                  ),
+                )
+              else
                 SizedBox(
-                  width: 171,
+                  height: 48,
+                  child: TextField(
+                    controller: _controller,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => _add(),
+                    decoration: _fieldDecoration(_hint),
+                    style: AssessmentType.sans(
+                      13,
+                      FontWeight.w500,
+                      AppColors.intakeInk,
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 10),
+              if (!isNotes && items.isNotEmpty) ...<Widget>[
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: items
+                      .map(
+                        (String item) => _Chip(
+                          label: item,
+                          onRemove: () {
+                            if (widget.kind == ClinicalStatusSheetKind.surgery) {
+                              ref
+                                  .read(clinicalStatusProvider.notifier)
+                                  .removeSurgery(item);
+                            } else {
+                              ref
+                                  .read(clinicalStatusProvider.notifier)
+                                  .removeAllergy(item);
+                            }
+                          },
+                        ),
+                      )
+                      .toList(),
+                ),
+                const SizedBox(height: 16),
+              ] else if (!isNotes)
+                const SizedBox(height: 36)
+              else
+                const SizedBox(height: 16),
+              if (!isNotes)
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: SizedBox(
+                        height: 44,
+                        child: _SheetButton(
+                          label: 'Add',
+                          fill: AppColors.headerText,
+                          textColor: AppColors.cardSurface,
+                          onTap: _add,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: SizedBox(
+                        height: 44,
+                        child: _SheetButton(
+                          label: 'Done',
+                          fill: AppColors.cardSurface,
+                          textColor: AppColors.headerText,
+                          border: Border.all(color: AppColors.intakeButtonLine),
+                          onTap: _close,
+                        ),
+                      ),
+                    ),
+                  ],
+                )
+              else
+                SizedBox(
+                  width: double.infinity,
                   height: 44,
                   child: _SheetButton(
                     label: 'Done',
@@ -217,21 +250,9 @@ class _ClinicalStatusEditorSheetState
                     onTap: _close,
                   ),
                 ),
-              ],
-            )
-          else
-            SizedBox(
-              width: 350,
-              height: 44,
-              child: _SheetButton(
-                label: 'Done',
-                fill: AppColors.cardSurface,
-                textColor: AppColors.headerText,
-                border: Border.all(color: AppColors.intakeButtonLine),
-                onTap: _close,
-              ),
-            ),
-        ],
+            ],
+          ),
+        ),
       ),
     );
   }

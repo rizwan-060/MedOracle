@@ -54,7 +54,10 @@ class ClinicalStatusController extends Notifier<ClinicalStatusState> {
   /// Commits the typed query (or an explicit [name]) as a new condition chip.
   void addCondition([String? name]) {
     final String candidate = (name ?? state.conditionQuery).trim();
-    if (candidate.isEmpty || state.conditions.contains(candidate)) return;
+    final bool exists = state.conditions.any(
+      (String c) => c.toLowerCase() == candidate.toLowerCase(),
+    );
+    if (candidate.isEmpty || exists) return;
     state = state.copyWith(
       phase: ClinicalStatusPhase.adding,
       conditions: [...state.conditions, candidate],

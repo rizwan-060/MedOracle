@@ -13,12 +13,15 @@ class ClinicalStatusSearchCard extends StatelessWidget {
     super.key,
     required this.controller,
     required this.focusNode,
+    required this.query,
     required this.suggestionsVisible,
     required this.onSearchTap,
     required this.onQueryChanged,
+    required this.onSubmitted,
     required this.onSuggestion,
     required this.onDoneAdding,
     required this.onNoConditions,
+    this.searchSectionKey,
   })  : conditions = const <String>[],
         onRemoveCondition = _noopRemove,
         showFan = false;
@@ -27,27 +30,33 @@ class ClinicalStatusSearchCard extends StatelessWidget {
     super.key,
     required this.controller,
     required this.focusNode,
+    required this.query,
     required this.conditions,
+    required this.suggestionsVisible,
     required this.onSearchTap,
     required this.onQueryChanged,
+    required this.onSubmitted,
     required this.onSuggestion,
     required this.onRemoveCondition,
     required this.onDoneAdding,
-  })  : suggestionsVisible = false,
-        onNoConditions = null,
+    this.searchSectionKey,
+  })  : onNoConditions = null,
         showFan = true;
 
   final TextEditingController controller;
   final FocusNode focusNode;
+  final String query;
   final List<String> conditions;
   final bool showFan;
   final bool suggestionsVisible;
   final VoidCallback onSearchTap;
   final ValueChanged<String> onQueryChanged;
+  final ValueChanged<String> onSubmitted;
   final ValueChanged<String> onSuggestion;
   final ValueChanged<String> onRemoveCondition;
   final VoidCallback onDoneAdding;
   final VoidCallback? onNoConditions;
+  final Key? searchSectionKey;
 
   static const List<String> suggestions = <String>[
     'Hypertension',
@@ -59,140 +68,151 @@ class ClinicalStatusSearchCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      clipBehavior: Clip.none,
-      children: <Widget>[
-        Container(
-          width: 350,
-          height: showFan ? 344 : 224,
-          padding: const EdgeInsets.fromLTRB(17, 17, 15, 17),
-          decoration: BoxDecoration(
-            color: AppColors.cardSurface,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: AppColors.intakeLine, width: 1),
-            boxShadow: <BoxShadow>[
-              BoxShadow(
-                color: AppColors.intakeInk.withValues(alpha: 0.35),
-                offset: const Offset(0, 18),
-                blurRadius: 30,
-                spreadRadius: -20,
-              ),
-            ],
+    final String trimmed = query.trim();
+    final bool canManualAdd = trimmed.isNotEmpty &&
+        !conditions.any(
+          (String c) => c.toLowerCase() == trimmed.toLowerCase(),
+        );
+
+    return Container(
+      width: 350,
+      constraints: BoxConstraints(
+        minHeight: showFan ? 344 : 224,
+      ),
+      padding: const EdgeInsets.fromLTRB(17, 17, 15, 17),
+      decoration: BoxDecoration(
+        color: AppColors.cardSurface,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: AppColors.intakeLine, width: 1),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: AppColors.intakeInk.withValues(alpha: 0.35),
+            offset: const Offset(0, 18),
+            blurRadius: 30,
+            spreadRadius: -20,
           ),
-          child: Column(
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (!showFan) ...<Widget>[
+            SizedBox(
+              height: 25.5,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Current Health Conditions',
+                  maxLines: 1,
+                  style: AssessmentType.jakarta(
+                    17,
+                    FontWeight.w800,
+                    AppColors.intakeInk,
+                    height: 25.5 / 17,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 4),
+            SizedBox(
+              height: 20,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Add any health issues you are currently dealing with.',
+                  maxLines: 1,
+                  style: AssessmentType.jakarta(
+                    13,
+                    FontWeight.w400,
+                    AppColors.textMuted,
+                    height: 20 / 13,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
+          if (showFan)
+            _ConditionFan(
+              conditions: conditions,
+              onRemove: onRemoveCondition,
+            ),
+          if (showFan) const SizedBox(height: 16),
+          Column(
+            key: searchSectionKey,
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              if (!showFan) ...<Widget>[
-                SizedBox(
-                  height: 25.5,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      'Current Health Conditions',
-                      maxLines: 1,
-                      style: AssessmentType.jakarta(
-                        17,
-                        FontWeight.w800,
-                        AppColors.intakeInk,
-                        height: 25.5 / 17,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                SizedBox(
-                  height: 20,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      'Add any health issues you are currently dealing with.',
-                      maxLines: 1,
-                      style: AssessmentType.jakarta(
-                        13,
-                        FontWeight.w400,
-                        AppColors.textMuted,
-                        height: 20 / 13,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-              ],
-              if (showFan) _ConditionFan(
-                conditions: conditions,
-                onRemove: onRemoveCondition,
-              ),
-              if (showFan) const SizedBox(height: 16),
               _SearchField(
                 controller: controller,
                 focusNode: focusNode,
+                canAdd: canManualAdd,
                 onTap: onSearchTap,
                 onChanged: onQueryChanged,
+                onSubmitted: onSubmitted,
+                onAddTap: () => onSubmitted(controller.text),
               ),
-              const SizedBox(height: 14),
-              if (showFan)
-                SizedBox(
-                  width: 316,
-                  height: 44,
+              if (suggestionsVisible) ...<Widget>[
+                const SizedBox(height: 8),
+                _Suggestions(
+                  query: query,
+                  existingConditions: conditions,
+                  onPick: onSuggestion,
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 14),
+          if (showFan)
+            SizedBox(
+              width: 316,
+              height: 44,
+              child: _ActionPill(
+                label: 'Done adding',
+                width: 316,
+                height: 44,
+                fill: AppColors.headerText,
+                textColor: AppColors.cardSurface,
+                border: null,
+                onTap: onDoneAdding,
+              ),
+            )
+          else
+            Row(
+              children: <Widget>[
+                Expanded(
                   child: _ActionPill(
                     label: 'Done adding',
-                    width: 316,
+                    width: 150,
                     height: 44,
                     fill: AppColors.headerText,
                     textColor: AppColors.cardSurface,
                     border: null,
                     onTap: onDoneAdding,
                   ),
-                )
-              else
-                Row(
-                  children: <Widget>[
-                    SizedBox(
-                      width: 150,
-                      height: 44,
-                      child: _ActionPill(
-                        label: 'Done adding',
-                        width: 150,
-                        height: 44,
-                        fill: AppColors.headerText,
-                        textColor: AppColors.cardSurface,
-                        border: null,
-                        onTap: onDoneAdding,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    SizedBox(
-                      width: 154,
-                      height: 44,
-                      child: _ActionPill(
-                        label: "I don't have any",
-                        width: 154,
-                        height: 44,
-                        fill: AppColors.cardSurface,
-                        textColor: AppColors.intakeButtonInk,
-                        border: Border.all(
-                          color: AppColors.intakeButtonLine,
-                          width: 2,
-                        ),
-                        onTap: onNoConditions ?? () {},
-                      ),
-                    ),
-                  ],
                 ),
-            ],
-          ),
-        ),
-        if (suggestionsVisible)
-          Positioned(
-            left: 17,
-            top: 142,
-            child: _Suggestions(
-              onPick: onSuggestion,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _ActionPill(
+                    label: "I don't have any",
+                    width: 154,
+                    height: 44,
+                    fill: AppColors.cardSurface,
+                    textColor: AppColors.intakeButtonInk,
+                    border: Border.all(
+                      color: AppColors.intakeButtonLine,
+                      width: 2,
+                    ),
+                    onTap: onNoConditions ?? () {},
+                  ),
+                ),
+              ],
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -201,14 +221,20 @@ class _SearchField extends StatelessWidget {
   const _SearchField({
     required this.controller,
     required this.focusNode,
+    required this.canAdd,
     required this.onTap,
     required this.onChanged,
+    required this.onSubmitted,
+    required this.onAddTap,
   });
 
   final TextEditingController controller;
   final FocusNode focusNode;
+  final bool canAdd;
   final VoidCallback onTap;
   final ValueChanged<String> onChanged;
+  final ValueChanged<String> onSubmitted;
+  final VoidCallback onAddTap;
 
   @override
   Widget build(BuildContext context) {
@@ -222,8 +248,10 @@ class _SearchField extends StatelessWidget {
       child: TextField(
         controller: controller,
         focusNode: focusNode,
+        textInputAction: TextInputAction.done,
         onTap: onTap,
         onChanged: onChanged,
+        onSubmitted: onSubmitted,
         decoration: InputDecoration(
           filled: true,
           fillColor: AppColors.cardSurface,
@@ -238,6 +266,17 @@ class _SearchField extends StatelessWidget {
             size: 20,
             color: AppColors.intakeButtonLine,
           ),
+          suffixIcon: canAdd
+              ? IconButton(
+                  tooltip: 'Add condition',
+                  onPressed: onAddTap,
+                  icon: const Icon(
+                    Icons.add_circle_outline,
+                    size: 20,
+                    color: AppColors.headerText,
+                  ),
+                )
+              : null,
           contentPadding: const EdgeInsets.symmetric(horizontal: 14),
           enabledBorder: border,
           focusedBorder: border,
@@ -263,20 +302,21 @@ class _ConditionFan extends StatelessWidget {
   Widget build(BuildContext context) {
     const double cardWidth = 108;
     const double cardHeight = 148;
-    const double step = 22;
-    final double span = cardWidth + step * (conditions.length - 1);
+    final int count = conditions.length;
+    final double step = count <= 1
+        ? 0
+        : math.min(22.0, (316.0 - cardWidth) / (count - 1));
+    final double span = cardWidth + step * (count - 1);
     final double startLeft = (316 - span) / 2;
 
     return SizedBox(
       height: cardHeight,
       child: Stack(
         clipBehavior: Clip.none,
-        children: List<Widget>.generate(conditions.length, (int index) {
-          final double rotation = conditions.length == 1
+        children: List<Widget>.generate(count, (int index) {
+          final double rotation = count == 1
               ? 0
-              : (-5.6 + 11.2 * index / (conditions.length - 1)) *
-                  math.pi /
-                  180;
+              : (-5.6 + 11.2 * index / (count - 1)) * math.pi / 180;
           return Positioned(
             left: startLeft + step * index,
             top: 0,
@@ -313,7 +353,7 @@ class _FanCard extends StatelessWidget {
         Container(
           width: 108,
           height: 148,
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.fromLTRB(10, 28, 10, 12),
           decoration: BoxDecoration(
             color: first ? AppColors.intakeFanFill : AppColors.cardSurface,
             borderRadius: BorderRadius.circular(16),
@@ -324,7 +364,8 @@ class _FanCard extends StatelessWidget {
             child: Text(
               name,
               textAlign: TextAlign.center,
-              maxLines: 3,
+              maxLines: 4,
+              overflow: TextOverflow.ellipsis,
               style: AssessmentType.jakarta(
                 11.5,
                 FontWeight.w800,
@@ -361,14 +402,46 @@ class _FanCard extends StatelessWidget {
 }
 
 class _Suggestions extends StatelessWidget {
-  const _Suggestions({required this.onPick});
+  const _Suggestions({
+    required this.query,
+    required this.existingConditions,
+    required this.onPick,
+  });
 
+  final String query;
+  final List<String> existingConditions;
   final ValueChanged<String> onPick;
 
   @override
   Widget build(BuildContext context) {
+    final String trimmed = query.trim();
+    final List<String> available = ClinicalStatusSearchCard.suggestions
+        .where(
+          (String s) => !existingConditions.any(
+            (String c) => c.toLowerCase() == s.toLowerCase(),
+          ),
+        )
+        .toList();
+    final List<String> filtered = trimmed.isEmpty
+        ? available
+        : available
+            .where(
+              (String s) => s.toLowerCase().contains(trimmed.toLowerCase()),
+            )
+            .toList();
+    final bool alreadyAdded = trimmed.isNotEmpty &&
+        existingConditions.any(
+          (String c) => c.toLowerCase() == trimmed.toLowerCase(),
+        );
+    final bool hasExactMatch = trimmed.isNotEmpty &&
+        filtered.any(
+          (String s) => s.toLowerCase() == trimmed.toLowerCase(),
+        );
+    final bool showManualAdd =
+        trimmed.isNotEmpty && !alreadyAdded && !hasExactMatch;
+
     return Container(
-      width: 316,
+      constraints: const BoxConstraints(maxHeight: 196),
       decoration: BoxDecoration(
         color: AppColors.cardSurface,
         borderRadius: BorderRadius.circular(16),
@@ -381,14 +454,32 @@ class _Suggestions extends StatelessWidget {
           ),
         ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: ClinicalStatusSearchCard.suggestions
-            .map((String name) => _SuggestionRow(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              for (final String name in filtered)
+                _SuggestionRow(
                   name: name,
                   onTap: () => onPick(name),
-                ))
-            .toList(),
+                ),
+              if (showManualAdd)
+                _ManualAddRow(
+                  label: trimmed,
+                  onTap: () => onPick(trimmed),
+                ),
+              if (filtered.isEmpty && !showManualAdd)
+                _InfoRow(
+                  label: alreadyAdded
+                      ? '"$trimmed" is already added'
+                      : 'Type a condition name to add it',
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -418,6 +509,70 @@ class _SuggestionRow extends StatelessWidget {
               AppColors.intakeSlateDark,
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ManualAddRow extends StatelessWidget {
+  const _ManualAddRow({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.intakeGhostFill,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 40),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Row(
+            children: <Widget>[
+              const Icon(
+                Icons.add,
+                size: 16,
+                color: AppColors.headerText,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Add "$label"',
+                  style: AssessmentType.sans(
+                    13.5,
+                    FontWeight.w700,
+                    AppColors.intakeSlateDark,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _InfoRow extends StatelessWidget {
+  const _InfoRow({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 36,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      alignment: Alignment.centerLeft,
+      child: Text(
+        label,
+        style: AssessmentType.sans(
+          13,
+          FontWeight.w400,
+          AppColors.textMuted,
         ),
       ),
     );
