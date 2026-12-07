@@ -26,27 +26,73 @@ class Step2MedicationAndFamilyHistoryScreen extends ConsumerStatefulWidget {
 
 class _Step2MedicationAndFamilyHistoryScreenState
     extends ConsumerState<Step2MedicationAndFamilyHistoryScreen> {
-  final TextEditingController _searchController = TextEditingController();
+  late final TextEditingController _searchController;
   final FocusNode _searchFocus = FocusNode();
+  final GlobalKey _searchSectionKey = GlobalKey();
 
   bool _suggestionsVisible = false;
   bool _accordionExpanded = true;
 
   @override
+  void initState() {
+    super.initState();
+    _searchController = TextEditingController(
+      text: ref.read(clinicalStatusProvider).conditionQuery,
+    );
+    _searchFocus.addListener(_handleSearchFocusChange);
+  }
+
+  @override
   void dispose() {
+    _searchFocus.removeListener(_handleSearchFocusChange);
     _searchController.dispose();
     _searchFocus.dispose();
     super.dispose();
   }
 
+  void _handleSearchFocusChange() {
+    if (_searchFocus.hasFocus) {
+      _showSuggestions();
+      _ensureSearchVisible();
+    }
+  }
+
+  void _ensureSearchVisible() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final BuildContext? targetContext = _searchSectionKey.currentContext;
+      if (targetContext == null) return;
+      Scrollable.ensureVisible(
+        targetContext,
+        alignment: 0.05,
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOut,
+      );
+    });
+  }
+
   void _showSuggestions() {
     if (!_suggestionsVisible) setState(() => _suggestionsVisible = true);
+    _ensureSearchVisible();
   }
 
   void _addCondition(String name) {
     ref.read(clinicalStatusProvider.notifier).addCondition(name);
     _searchController.clear();
     setState(() => _suggestionsVisible = false);
+  }
+
+  void _submitCondition(String rawValue) {
+    final String trimmed = rawValue.trim();
+    if (trimmed.isEmpty) return;
+    String resolved = trimmed;
+    for (final String suggestion in ClinicalStatusSearchCard.suggestions) {
+      if (suggestion.toLowerCase() == trimmed.toLowerCase()) {
+        resolved = suggestion;
+        break;
+      }
+    }
+    _addCondition(resolved);
   }
 
   void _removeCondition(String name) {
@@ -73,6 +119,7 @@ class _Step2MedicationAndFamilyHistoryScreenState
   }
 
   void _editConditions() {
+    setState(() => _suggestionsVisible = false);
     ref.read(clinicalStatusProvider.notifier).editConditions();
   }
 
@@ -88,8 +135,7 @@ class _Step2MedicationAndFamilyHistoryScreenState
   @override
   Widget build(BuildContext context) {
     final ClinicalStatusState state = ref.watch(clinicalStatusProvider);
-    final bool ctaEnabled =
-        state.conditions.isNotEmpty || state.phase == ClinicalStatusPhase.done;
+    final bool ctaEnabled = state.phase == ClinicalStatusPhase.done;
 
     return AssessmentShell(
       title: 'Clinical status',
@@ -97,18 +143,22 @@ class _Step2MedicationAndFamilyHistoryScreenState
       ctaLabel: 'Continue to medications',
       ctaEnabled: ctaEnabled,
       ctaColor: AppColors.terraCotta,
-      onBack: () => context.go(RouteNames.onboardingPath),
+      centerBody: state.phase != ClinicalStatusPhase.done,
+      onBack: () => context.go(RouteNames.dashboard),
       onContinue: () => context.go(RouteNames.step2b),
       child: switch (state.phase) {
         ClinicalStatusPhase.empty => ClinicalStatusSearchCard.empty(
             controller: _searchController,
             focusNode: _searchFocus,
+            query: state.conditionQuery,
             suggestionsVisible: _suggestionsVisible,
+            searchSectionKey: _searchSectionKey,
             onSearchTap: _showSuggestions,
             onQueryChanged: (String value) {
               ref.read(clinicalStatusProvider.notifier).setConditionQuery(value);
               _showSuggestions();
             },
+            onSubmitted: _submitCondition,
             onSuggestion: _addCondition,
             onDoneAdding: _finishAdding,
             onNoConditions: _noConditions,
@@ -116,12 +166,16 @@ class _Step2MedicationAndFamilyHistoryScreenState
         ClinicalStatusPhase.adding => ClinicalStatusSearchCard.adding(
             controller: _searchController,
             focusNode: _searchFocus,
+            query: state.conditionQuery,
             conditions: state.conditions,
+            suggestionsVisible: _suggestionsVisible,
+            searchSectionKey: _searchSectionKey,
             onSearchTap: _showSuggestions,
             onQueryChanged: (String value) {
               ref.read(clinicalStatusProvider.notifier).setConditionQuery(value);
               _showSuggestions();
             },
+            onSubmitted: _submitCondition,
             onSuggestion: _addCondition,
             onRemoveCondition: _removeCondition,
             onDoneAdding: _finishAdding,
@@ -130,6 +184,7 @@ class _Step2MedicationAndFamilyHistoryScreenState
             conditions: state.conditions,
             surgeries: state.surgeries,
             allergies: state.allergies,
+            notes: state.notes,
             expanded: _accordionExpanded,
             onToggle: _toggleAccordion,
             onEdit: _editConditions,
