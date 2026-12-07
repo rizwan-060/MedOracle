@@ -3,13 +3,14 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/theme/app_colors.dart';
 import 'assessment_type.dart';
 
-/// Done-state summary for AS2A: conditions accordion, detail tiles, notes pill.
+/// Done-state summary for AS2A: conditions accordion, detail tiles, notes card/pill.
 class ClinicalStatusDoneView extends StatelessWidget {
   const ClinicalStatusDoneView({
     super.key,
     required this.conditions,
     required this.surgeries,
     required this.allergies,
+    required this.notes,
     required this.expanded,
     required this.onToggle,
     required this.onEdit,
@@ -21,6 +22,7 @@ class ClinicalStatusDoneView extends StatelessWidget {
   final List<String> conditions;
   final List<String> surgeries;
   final List<String> allergies;
+  final String notes;
   final bool expanded;
   final VoidCallback onToggle;
   final VoidCallback onEdit;
@@ -30,6 +32,8 @@ class ClinicalStatusDoneView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final String trimmedNotes = notes.trim();
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -40,44 +44,49 @@ class ClinicalStatusDoneView extends StatelessWidget {
           onToggle: onToggle,
           onEdit: onEdit,
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 28),
         Row(
           children: <Widget>[
-            SizedBox(
-              width: 168,
-              height: 180,
-              child: _DetailTile(
-                title: 'Past surgery',
-                subtitle: surgeries.isEmpty
-                    ? 'Tap to add'
-                    : '${surgeries.length} added',
-                fill: AppColors.onboardingPeachSurface,
-                border: BorderSide(color: AppColors.onboardingPeachBorder),
-                icon: Icons.healing_outlined,
-                iconColor: AppColors.terraCotta,
-                onTap: onSurgeryTap,
+            Expanded(
+              child: SizedBox(
+                height: 180,
+                child: _DetailTile(
+                  title: 'Past surgery',
+                  subtitle: surgeries.isEmpty
+                      ? 'Tap to add'
+                      : '${surgeries.length} added',
+                  fill: AppColors.onboardingPeachSurface,
+                  border: BorderSide(color: AppColors.onboardingPeachBorder),
+                  icon: Icons.healing_outlined,
+                  iconColor: AppColors.terraCotta,
+                  onTap: onSurgeryTap,
+                ),
               ),
             ),
             const SizedBox(width: 14),
-            SizedBox(
-              width: 168,
-              height: 180,
-              child: _DetailTile(
-                title: 'Known allergies',
-                subtitle: allergies.isEmpty
-                    ? 'Tap to add'
-                    : '${allergies.length} added',
-                fill: AppColors.intakeSageFill,
-                border: BorderSide(color: AppColors.intakeSageBorder),
-                icon: Icons.coronavirus_outlined,
-                iconColor: AppColors.intakeAllergyIcon,
-                onTap: onAllergyTap,
+            Expanded(
+              child: SizedBox(
+                height: 180,
+                child: _DetailTile(
+                  title: 'Known allergies',
+                  subtitle: allergies.isEmpty
+                      ? 'Tap to add'
+                      : '${allergies.length} added',
+                  fill: AppColors.intakeSageFill,
+                  border: BorderSide(color: AppColors.intakeSageBorder),
+                  icon: Icons.coronavirus_outlined,
+                  iconColor: AppColors.intakeAllergyIcon,
+                  onTap: onAllergyTap,
+                ),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 20),
-        _NotesPill(onTap: onNotesTap),
+        const SizedBox(height: 28),
+        if (trimmedNotes.isEmpty)
+          _NotesPill(onTap: onNotesTap)
+        else
+          _ExpandedNotesCard(notes: trimmedNotes, onTap: onNotesTap),
       ],
     );
   }
@@ -102,7 +111,7 @@ class _ConditionsAccordion extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: onToggle,
       child: Container(
-        width: 350,
+        width: double.infinity,
         decoration: BoxDecoration(
           color: AppColors.intakeMistFill,
           borderRadius: BorderRadius.circular(22),
@@ -184,8 +193,11 @@ class _ConditionsAccordion extends StatelessWidget {
                   children: conditions
                       .map(
                         (String condition) => Container(
-                          height: 34,
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          constraints: const BoxConstraints(minHeight: 34),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 7,
+                          ),
                           decoration: BoxDecoration(
                             color: AppColors.cardSurface,
                             borderRadius: BorderRadius.circular(999),
@@ -194,15 +206,20 @@ class _ConditionsAccordion extends StatelessWidget {
                               width: 1,
                             ),
                           ),
-                          child: Center(
-                            child: Text(
-                              condition,
-                              style: AssessmentType.sans(
-                                13,
-                                FontWeight.w600,
-                                AppColors.intakeSlateDark,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              Flexible(
+                                child: Text(
+                                  condition,
+                                  style: AssessmentType.sans(
+                                    13,
+                                    FontWeight.w600,
+                                    AppColors.intakeSlateDark,
+                                  ),
+                                ),
                               ),
-                            ),
+                            ],
                           ),
                         ),
                       )
@@ -318,7 +335,7 @@ class _NotesPill extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Container(
-        width: 350,
+        width: double.infinity,
         height: 56,
         decoration: BoxDecoration(
           color: AppColors.intakeSandFill,
@@ -348,6 +365,68 @@ class _NotesPill extends StatelessWidget {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ExpandedNotesCard extends StatelessWidget {
+  const _ExpandedNotesCard({
+    required this.notes,
+    required this.onTap,
+  });
+
+  final String notes;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: AppColors.intakeSandFill,
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: AppColors.intakeSandBorder, width: 1.5),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    'Additional notes',
+                    style: AssessmentType.sans(
+                      14,
+                      FontWeight.w600,
+                      AppColors.intakeSlateDark,
+                    ),
+                  ),
+                ),
+                const Icon(
+                  Icons.edit_outlined,
+                  size: 16,
+                  color: AppColors.intakeSlateDark,
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              notes,
+              style: AssessmentType.sans(
+                13.5,
+                FontWeight.w400,
+                AppColors.intakeInk,
+                height: 20 / 13.5,
+              ),
+            ),
+          ],
         ),
       ),
     );
