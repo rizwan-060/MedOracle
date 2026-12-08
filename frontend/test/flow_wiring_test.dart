@@ -4,16 +4,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:medoracle/core/routing/app_router.dart';
 import 'package:medoracle/core/routing/route_names.dart';
-import 'package:medoracle/features/assessment/screens/assessment_main_finding_screen.dart';
+import 'package:medoracle/features/assessment/screens/assessment_ai_reasoning_consensus_screen.dart';
+import 'package:medoracle/features/assessment/screens/assessment_primary_finding_screen.dart';
+import 'package:medoracle/features/assessment/screens/assessment_risk_trajectory_forecast_screen.dart';
 import 'package:medoracle/features/dashboard/screens/home_dashboard_screen.dart';
 import 'package:medoracle/features/doctors/screens/doctor_recommendation_screen.dart';
-import 'package:medoracle/features/intake_wizard/screens/clinical_status_screen.dart';
-import 'package:medoracle/features/intake_wizard/screens/first_assessment_screen.dart';
-import 'package:medoracle/features/intake_wizard/screens/labs_vitals_screen.dart';
-import 'package:medoracle/features/intake_wizard/screens/medications_family_screen.dart';
-import 'package:medoracle/features/intake_wizard/screens/review_confirm_screen.dart';
-import 'package:medoracle/features/intake_wizard/screens/risk_trajectory_screen.dart';
-import 'package:medoracle/features/intake_wizard/screens/symptoms_screen.dart';
+import 'package:medoracle/features/intake/screen/step2b_medications_and_family_history.dart';
+import 'package:medoracle/features/intake/screen/step3_symptoms.dart';
+import 'package:medoracle/features/intake/screen/step4_labs_and_vitals.dart';
+import 'package:medoracle/features/intake/screen/step5_review_and_confirm.dart';
+import 'package:medoracle/features/intake/screen/step_2_medication_and_family_history.dart';
 
 void main() {
   const Size phone = Size(390, 844);
@@ -47,7 +47,9 @@ void main() {
     // Let the mock profile load finish before leaving Step 1.
     await tester.pumpAndSettle(const Duration(milliseconds: 600));
     expect(router.routeInformationProvider.value.uri.path,
-        RouteNames.step1Profile);
+        RouteNames.onboardingWelcome);
+    router.go(RouteNames.step1Clinical);
+    await tester.pumpAndSettle();
 
     // Step 2A - Clinical Status
     router.go(RouteNames.step2Clinical);
@@ -200,11 +202,11 @@ void main() {
   testWidgets('intake step screens render', (WidgetTester tester) async {
     await setPhone(tester, phone);
     for (final Widget screen in <Widget>[
-      const ClinicalStatusScreen(),
-      const MedicationsFamilyScreen(),
-      const SymptomsScreen(),
-      const LabsVitalsScreen(),
-      const ReviewConfirmScreen(),
+      const Step2MedicationAndFamilyHistoryScreen(),
+      const Step2BMedicationsAndFamilyHistoryScreen(),
+      const SymptomsReviewScreen(),
+      const LabsAndVitalsScreen(),
+      const ReviewAndConfirmScreen(),
     ]) {
       await tester.pumpWidget(withScope(screen));
       await tester.pumpAndSettle();
@@ -214,11 +216,11 @@ void main() {
   testWidgets('screens survive a small viewport', (WidgetTester tester) async {
     await setPhone(tester, const Size(360, 640));
     for (final Widget screen in <Widget>[
-      const ClinicalStatusScreen(),
-      const MedicationsFamilyScreen(),
-      const SymptomsScreen(),
-      const LabsVitalsScreen(),
-      const ReviewConfirmScreen(),
+      const Step2MedicationAndFamilyHistoryScreen(),
+      const Step2BMedicationsAndFamilyHistoryScreen(),
+      const SymptomsReviewScreen(),
+      const LabsAndVitalsScreen(),
+      const ReviewAndConfirmScreen(),
       const FirstAssessmentScreen(),
       const RiskTrajectoryScreen(),
       const AssessmentMainFindingScreen(),

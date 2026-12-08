@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:medoracle/core/routing/app_router.dart';
 import 'package:medoracle/core/routing/route_names.dart';
-import 'package:medoracle/features/assessment/screens/assessment_main_finding_screen.dart';
+import 'package:medoracle/features/assessment/screens/assessment_primary_finding_screen.dart';
 import 'package:medoracle/features/dashboard/screens/home_dashboard_screen.dart';
 
 void main() {
@@ -63,7 +63,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(router.routeInformationProvider.value.uri.path,
-        RouteNames.step1Profile);
+        RouteNames.step1Clinical);
   });
 
   testWidgets('view full report routes to the main finding',

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Central color palette for MedOracle adhering strictly to @AGENTS.md.
 ///
@@ -29,9 +29,24 @@ abstract final class AppColors {
 
   /// Primary Accent: #E04E26 (Burnt Orange active elements/buttons)
   static const Color primaryAccent = Color(0xFFE04E26);
+  static const Color accentDark = Color(0xFFC03C17);
+
+  /// Terracotta used only by the AS4/AS5 primary footer buttons.
+  static const Color terracottaAccent = Color(0xFFB5583A);
+
+  /// AS5 review deck palette.
+  static const Color reviewCardSurface = Color(0xFFFFFEFA);
+  static const Color reviewCardBorder = Color(0xFFD9D5C9);
+  static const Color reviewInk = Color(0xFF1E2A33);
+  static const Color reviewTabStrip = Color(0xFFEEEBE2);
+  static const Color bookmarkRedLight = Color(0xFFFF8A80);
+  static const Color bookmarkRedMid = Color(0xFFD93025);
+  static const Color bookmarkRedDark = Color(0xFFA01B14);
+  static const Color submittedGreen = Color(0xFF2D7D68);
   static const Color cta = primaryAccent;
+  // Backward-compatible aliases for primaryAccent (Burnt Orange)
   static const Color primaryMaroon = primaryAccent;
-  static const Color maroonDark = Color(0xFFC03C17);
+  static const Color maroonDark = accentDark;
 
   /// Alert Medium: #E89A3E (Ochre / Amber indicators)
   static const Color alertMedium = Color(0xFFE89A3E);
@@ -68,6 +83,142 @@ abstract final class AppColors {
   // Navigation
   static const Color navActive = Color(0xFFE04E26);
   static const Color navInactive = Color(0xFF8C959D);
+
+  //
+  // ---------------------------------------------------------------------------
+  // Authentication (Login / Sign Up) Reference Tokens
+  // ---------------------------------------------------------------------------
+  //
+
+  /// Warm parchment sheet that overlaps the slate hero header.
+  static const Color authSheet = Color(0xFFF9F6EF);
+
+  /// Soft off-white fill used by pill inputs and social buttons.
+  static const Color authInputSurface = Color(0xFFFFFDF8);
+
+  /// Ember call-to-action used by the authentication references.
+  static const Color authCta = Color(0xFFB5583A);
+
+  /// Canonical terracotta accent for the intake flow.
+  static const Color terraCotta = authCta;
+
+  //
+  // ---------------------------------------------------------------------------
+  // Assessment Intake Reference Tokens
+  // ---------------------------------------------------------------------------
+  //
+
+  static const Color intakeSlateDark = Color(0xFF3A5B74);
+  static const Color intakeSlateDarkest = Color(0xFF2B4A60);
+  static const Color intakeButtonLine = Color(0xFF557C93);
+  static const Color intakeMistFill = Color(0xFFE8EFF4);
+  static const Color intakeMistBorder = Color(0xFFC3D3DE);
+  static const Color intakeSageFill = Color(0xFFDCE6E2);
+  static const Color intakeSageBorder = Color(0xFFBCCDC6);
+  static const Color intakeSandFill = Color(0xFFF3EEE4);
+  static const Color intakeSandBorder = Color(0xFFE0D6C3);
+  static const Color intakeInk = Color(0xFF1E252B);
+  static const Color intakeLine = Color(0xFFD5CFC4);
+  static const Color intakeAutosaveInk = Color(0xFFF0F5F8);
+  static const Color intakeMutedInk = Color(0xFF5E7382);
+  static const Color intakeButtonInk = Color(0xFF3F6479);
+  static const Color intakeFanFill = Color(0xFFDCE8EF);
+  static const Color intakeAllergyIcon = Color(0xFF3A6A5A);
+  static const Color intakeDrawerSurface = Color(0xFF6A91A8);
+  static const Color intakeDrawerBorder = Color(0xFF8FB4C8);
+  static const Color intakeCardInk = Color(0xFF3A444C);
+  static const Color intakeGhostFill = Color(0xFFEAF1F6);
+  static const Color intakeGhostDeepFill = Color(0xFFD6E3EC);
+  static const Color intakeRowFill = Color(0xFFF3EFEA);
+  static const Color intakeRowBorder = Color(0xFFB7CBD8);
+  static const Color intakeSaveButton = Color(0xFFC84C27);
+
+  /// Deep ink used for values typed into authentication fields.
+  static const Color authInk = Color(0xFF1E2A33);
+
+  /// Canonical deep ink for primary copy on design-reference surfaces.
+  static const Color deepInk = authInk;
+
+  /// Pastel surfaces from the design reference palette.
+  static const Color pastelMist = Color(0xFFDCE6ED);
+  static const Color pastelSage = Color(0xFFE2ECE9);
+  static const Color pastelSand = Color(0xFFF4ECE1);
+  static const Color pastelBlush = Color(0xFFF8E5E5);
+  static const Color pastelButter = Color(0xFFF9F3DC);
+
+  /// Onboarding reference tokens. These stay in the theme so widget files
+  /// never hardcode design-ref hex values.
+  static const Color onboardingPeachSurface = Color(0xFFFDF1E6);
+  static const Color onboardingPeachBorder = Color(0xFFF3C9A4);
+  static const Color onboardingAmber = Color(0xFFF0A56E);
+  static const Color onboardingHeartFill = Color(0xFFF6C9A3);
+  static const Color onboardingHeartStroke = Color(0xFFE8935A);
+  static const Color onboardingSlateLight = Color(0xFF8AACC0);
+  static const Color onboardingSlateSoft = Color(0xFF6C8FA3);
+  static const Color onboardingSlateDeep = Color(0xFF5C7E94);
+  static const Color onboardingMutedInk = Color(0xFF5E7382);
+  static const Color onboardingHint = Color(0xFF8DA1B0);
+  static const Color onboardingLine = Color(0xFFC9D6DE);
+  static const Color onboardingGaugeLow = Color(0xFFD5DEE5);
+  static const Color onboardingGaugeHealthy = Color(0xFFBFD8CE);
+  static const Color onboardingGaugeMid = Color(0xFFEBD9B8);
+  static const Color onboardingGaugeHigh = Color(0xFFE3BFB1);
+  static const Color onboardingLabelInk = Color(0xFF334155);
+  static const Color onboardingInfoBody = Color(0xFF4A5B66);
+  static const Color onboardingCoreBorder = Color(0xFF3E5F77);
+  static const Color onboardingVitalsFill = Color(0xFFA8C0D0);
+  static const Color onboardingVitalsBorder = Color(0xFF6B8AA0);
+  static const Color onboardingHistoryFill = Color(0xFFA8C4B0);
+  static const Color onboardingHistoryBorder = Color(0xFF6B9080);
+  static const Color onboardingLifestyleFill = Color(0xFFD8C4A0);
+  static const Color onboardingLifestyleBorder = Color(0xFF9D8050);
+  static const Color onboardingRiskFill = Color(0xFFD8A8A8);
+  static const Color onboardingRiskBorder = Color(0xFFA07070);
+  static const Color onboardingCounterfactualFill = Color(0xFFD4C77A);
+  static const Color onboardingCounterfactualBorder = Color(0xFFA09850);
+  static const Color onboardingAgeFill = Color(0xFFE6F0F2);
+  static const Color onboardingSexFill = Color(0xFFE4EEE3);
+  static const Color onboardingBloodFill = Color(0xFFF4ECE1);
+  static const Color onboardingNumberFill = Color(0xFFE6EDF1);
+  static const Color onboardingStepperShadow = Color(0xFF36566D);
+  static const Color onboardingAgeSubLabel = Color(0xFF4D6573);
+  static const Color onboardingFoldSurface = Color(0xFFC7D9E0);
+  static const Color onboardingPinHighlight = Color(0xFFFF8A80);
+  static const Color onboardingPinMid = Color(0xFFD93025);
+  static const Color onboardingPinDeep = Color(0xFF9B1C14);
+  static const Color onboardingBmiAbove = Color(0xFF8A5A1F);
+  static const Color onboardingBmiHealthy = Color(0xFF3F7A66);
+  static const Color onboardingCtaHardShadow = Color(0xFF8A3F27);
+  static const Color onboardingRedMargin = Color(0xFFC44536);
+  static const Color onboardingParchment = Color(0xFFF2EBDB);
+  static const Color onboardingParchmentLight = Color(0xFFF7F1E4);
+  static const Color onboardingFoldCrease = Color(0xFF78643C);
+  static const Color onboardingTickGreen = Color(0xFF3B8B5A);
+  static const Color onboardingPaperInk = Color(0xFF1E293B);
+  static const Color onboardingPaperStatus = Color(0xFF64748B);
+  static const Color onboardingPaperShadowInk = Color(0xFF1F2D3D);
+
+  /// White copy on the slate hero header.
+  static const Color authOnSlate = Color(0xFFFFFFFF);
+  static const Color authOnSlateMuted = Color(0xD9FFFFFF); // 85%
+
+  /// Translucent glass pill used for the "Back to login" action.
+  static const Color authGlassFill = Color(0x26FFFFFF); // 15%
+  static const Color authGlassBorder = Color(0x66FFFFFF); // 40%
+
+  /// Slate tints for rings, dividers, badges and secondary copy.
+  static const Color authSlateTint = Color(0x1A4D738F); // 10%
+  static const Color authSlateRing = Color(0x264D738F); // 15%
+  static const Color authSlateDivider = Color(0x334D738F); // 20%
+  static const Color authSlateHint = Color(0x8C4D738F); // 55%
+  static const Color authSlate80 = Color(0xCC4D738F); // 80%
+  static const Color authSlate85 = Color(0xD94D738F); // 85%
+
+  /// Reference shadows for pill fields, the sheet and the ember CTA.
+  static const Color authFieldShadow = Color(0x8C4D738F); // 55%
+  static const Color authFieldShadowSoft = Color(0x244D738F); // 14%
+  static const Color authSheetShadow = Color(0x731E2A33); // 45%
+  static const Color authCtaShadow = Color(0xB3B5583A); // 70%
 
   //
   // ---------------------------------------------------------------------------
@@ -160,11 +311,7 @@ abstract final class AppColors {
   static const LinearGradient headerSheenGradient = LinearGradient(
     begin: Alignment(-0.342, -0.94),
     end: Alignment(0.342, 0.94),
-    colors: <Color>[
-      Color(0x1AFFFFFF),
-      Color(0x00FFFFFF),
-      Color(0x33000000),
-    ],
+    colors: <Color>[Color(0x1AFFFFFF), Color(0x00FFFFFF), Color(0x00FFFFFF)],
     stops: <double>[0.0, 0.45, 1.0],
   );
 

@@ -46,7 +46,7 @@ class _SplashScreenState extends State<SplashScreen>
     // Navigate to onboarding after 2.2 seconds
     _navigationTimer = Timer(const Duration(milliseconds: 2200), () {
       if (mounted) {
-        context.go(RouteNames.onboarding);
+        context.go(RouteNames.onboardingWelcome);
       }
     });
   }
@@ -61,7 +61,7 @@ class _SplashScreenState extends State<SplashScreen>
   void _skipSplash() {
     _navigationTimer?.cancel();
     if (mounted) {
-      context.go(RouteNames.onboarding);
+      context.go(RouteNames.onboardingWelcome);
     }
   }
 
