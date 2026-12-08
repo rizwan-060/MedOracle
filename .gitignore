@@ -96,3 +96,8 @@ datasets/feedback/
 # Scratch directory
 scratch/
 scratch/*
+
+# Presentation decks and slide outlines (local only, not for GitHub)
+slides/
+slides/*
+*.pptx
