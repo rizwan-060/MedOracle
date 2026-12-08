@@ -15,7 +15,7 @@ import pytest
 
 from app.core.cache import CacheManager, InMemoryCacheBackend, RedisCacheBackend
 from app.core.config import get_settings
-from app.core.redis import _RATE_LIMIT_LUA, RedisSessionAndDebateStore
+from app.core.redis import RATE_LIMIT_LUA, RedisSessionAndDebateStore
 
 
 @pytest.fixture
@@ -155,7 +155,7 @@ def test_rate_limit_redis_atomic_lua_and_failure_fallback():
     assert res1.allowed is True and res1.remaining == 1 and res1.degraded_fallback is False
     assert res2.allowed is True and res2.remaining == 0 and res2.degraded_fallback is False
     assert res3.allowed is False and res3.remaining == 0 and res3.degraded_fallback is False
-    mock_client.eval.assert_any_call(_RATE_LIMIT_LUA, 1, "medoracle:ratelimit:api:usr-1", 60)
+    mock_client.eval.assert_any_call(RATE_LIMIT_LUA, 1, "medoracle:ratelimit:api:usr-1", 60)
 
     # Redis eval failure degrades cleanly to per-process memory without crashing
     res4 = store.consume_rate_limit_token("usr-1", "api", limit=2, window_seconds=60)
@@ -179,7 +179,8 @@ def test_redis_unavailable_fallback_health_states_and_serialization(monkeypatch)
         assert health["healthy"] is True
 
         # Corrupt raw cache JSON deserialization fails safely -> None
-        cm._backend.set("medoracle:session:corrupt", "{not-valid-json", ttl=60)
+        raw_backend = getattr(cm, "_backend")
+        raw_backend.set("medoracle:session:corrupt", "{not-valid-json", ttl=60)
         assert store.get_session_state("corrupt", "user-a") is None
 
         # Disabled cache state

@@ -29,7 +29,7 @@ DEFAULT_DEBATE_HISTORY_TTL = 3600
 
 # Atomic server-side Lua script: increments counter and guarantees TTL is always set.
 # Prevents a crash between INCR and EXPIRE from leaving a permanent key without expiration.
-_RATE_LIMIT_LUA = """
+RATE_LIMIT_LUA = """
 local current = redis.call('INCR', KEYS[1])
 local ttl = redis.call('TTL', KEYS[1])
 if current == 1 or ttl < 0 then
@@ -329,7 +329,7 @@ class RedisSessionAndDebateStore:
 
         if redis_client is not None:
             try:
-                res = redis_client.eval(_RATE_LIMIT_LUA, 1, key, int(window_seconds))
+                res = redis_client.eval(RATE_LIMIT_LUA, 1, key, int(window_seconds))
                 count = int(res[0])
                 ttl_rem = int(res[1])
                 reset_after = ttl_rem if ttl_rem > 0 else window_seconds
