@@ -5,7 +5,7 @@ to store:
 1. Active analysis session state & progress snapshots (tenant-scoped by user_id).
 2. Multi-agent debate history & ordered live event buffers (tenant-scoped).
 3. Fixed-window rate-limiting token counters:
-   - Atomic Redis Lua script (INCR + EXPIRE/TTL heal in one server-side operation).
+   - Atomic Redis Lua script (RATE_LIMIT_LUA: INCR + EXPIRE/TTL heal in one server-side op).
    - Thread-safe per-process InMemory fallback when Redis is unavailable
      (NOTE: per-process memory fallback is NOT shared across multiple Celery/Uvicorn workers).
 """
@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 import logging
 import threading
 import time
-from typing import Any, Dict, Optional
+from typing import Any, Callable, Dict, Optional, Tuple
 
 from app.core.cache import CacheManager, RedisCacheBackend, deserialize_data, serialize_data
 from app.core.config import get_settings
@@ -75,10 +75,10 @@ class RedisSessionAndDebateStore:
         return int(ttl)
 
     def _get_healthy_redis_client(self) -> Optional[Any]:
-        backend = self._cache._backend  # noqa: SLF001
-        if isinstance(backend, RedisCacheBackend) and backend._client is not None:  # noqa: SLF001
+        backend = getattr(self._cache, "_backend", None)
+        if isinstance(backend, RedisCacheBackend) and getattr(backend, "_client", None) is not None:
             if backend.is_healthy():
-                return backend._client  # noqa: SLF001
+                return getattr(backend, "_client")
         return None
 
     def _redis_cas_update(
@@ -86,11 +86,15 @@ class RedisSessionAndDebateStore:
         client: Any,
         key: str,
         user_id: str,
-        mutator: Any,
+        mutator: Callable[[Optional[Dict[str, Any]]], Dict[str, Any]],
         ttl: int,
         max_retries: int = 4,
-    ) -> Optional[Dict[str, Any]]:
-        """Execute optimistic WATCH/MULTI/EXEC read-modify-write for multi-worker Redis safety."""
+    ) -> Tuple[Optional[Dict[str, Any]], str]:
+        """Execute optimistic WATCH/MULTI/EXEC read-modify-write for multi-worker Redis safety.
+
+        Returns (updated_dict, status) where status is one of:
+        'ok', 'forbidden', 'conflict_exhausted', 'redis_error'.
+        """
         for _ in range(max_retries):
             pipe = client.pipeline()
             try:
@@ -102,7 +106,7 @@ class RedisSessionAndDebateStore:
                     if isinstance(decoded, dict):
                         if decoded.get("user_id") != user_id:
                             pipe.unwatch()
-                            return None
+                            return None, "forbidden"
                         existing = decoded
 
                 updated = mutator(existing)
@@ -110,19 +114,80 @@ class RedisSessionAndDebateStore:
                 pipe.multi()
                 pipe.setex(key, ttl, serialized)
                 pipe.execute()
-                return updated
+                return updated, "ok"
             except Exception as exc:
-                # WatchError or transient connection drop -> retry or degrade
                 if exc.__class__.__name__ == "WatchError":
                     continue
                 logger.warning("Redis CAS update failed for %s: %s", key, exc)
-                return None
+                return None, "redis_error"
             finally:
                 try:
                     pipe.reset()
                 except Exception:
                     pass
-        return None
+        logger.warning("Redis CAS retry exhaustion for %s after %d attempts.", key, max_retries)
+        return None, "conflict_exhausted"
+
+    def _redis_cas_delete(
+        self,
+        client: Any,
+        key: str,
+        user_id: str,
+        max_retries: int = 4,
+    ) -> bool:
+        """Delete a Redis key only if it exists and is owned by user_id."""
+        for _ in range(max_retries):
+            pipe = client.pipeline()
+            try:
+                pipe.watch(key)
+                raw = pipe.get(key)
+                if raw is None:
+                    pipe.unwatch()
+                    return False
+                decoded = deserialize_data(raw)
+                if not isinstance(decoded, dict) or decoded.get("user_id") != user_id:
+                    pipe.unwatch()
+                    return False
+                pipe.multi()
+                pipe.delete(key)
+                res = pipe.execute()
+                return bool(res and res[0])
+            except Exception as exc:
+                if exc.__class__.__name__ == "WatchError":
+                    continue
+                logger.warning("Redis CAS delete failed for %s: %s", key, exc)
+                return False
+            finally:
+                try:
+                    pipe.reset()
+                except Exception:
+                    pass
+        return False
+
+    def _guarded_write(
+        self,
+        key: str,
+        user_id: str,
+        mutator: Callable[[Optional[Dict[str, Any]]], Dict[str, Any]],
+        ttl: int,
+    ) -> Optional[Dict[str, Any]]:
+        """Execute tenant-guarded CAS write in Redis or locked write in InMemory fallback."""
+        redis_client = self._get_healthy_redis_client()
+        if redis_client is not None:
+            updated, status = self._redis_cas_update(redis_client, key, user_id, mutator, ttl)
+            if status == "ok":
+                return updated
+            return None
+
+        with self._lock:
+            raw_existing = self._cache.get(key)
+            if isinstance(raw_existing, dict) and raw_existing.get("user_id") != user_id:
+                return None
+            existing = raw_existing if isinstance(raw_existing, dict) else None
+            updated = mutator(existing)
+            if self._cache.set(key, updated, ttl=ttl):
+                return updated
+            return None
 
     # ------------------------------------------------------------------
     # 1. Active Analysis Session State
@@ -134,17 +199,21 @@ class RedisSessionAndDebateStore:
         state: Dict[str, Any],
         ttl: int = DEFAULT_SESSION_STATE_TTL,
     ) -> bool:
-        """Persist active analysis session state bound to user_id."""
+        """Persist active analysis session state bound to user_id (cannot overwrite another user's session)."""
         if not session_id or not user_id:
             raise ValueError("session_id and user_id are required")
         eff_ttl = self._effective_ttl(ttl, DEFAULT_SESSION_STATE_TTL)
-        payload = {
-            **state,
-            "session_id": session_id,
-            "user_id": user_id,
-            "updated_at": datetime.now(timezone.utc).isoformat(),
-        }
-        return self._cache.set(self._session_key(session_id), payload, ttl=eff_ttl)
+        key = self._session_key(session_id)
+
+        def _mutate(_: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+            return {
+                **state,
+                "session_id": session_id,
+                "user_id": user_id,
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }
+
+        return self._guarded_write(key, user_id, _mutate, eff_ttl) is not None
 
     def get_session_state(
         self,
@@ -197,26 +266,20 @@ class RedisSessionAndDebateStore:
             base["updated_at"] = datetime.now(timezone.utc).isoformat()
             return base
 
-        redis_client = self._get_healthy_redis_client()
-        if redis_client is not None:
-            cas_result = self._redis_cas_update(redis_client, key, user_id, _mutate, eff_ttl)
-            if cas_result is not None:
-                return cas_result
-
-        with self._lock:
-            raw_existing = self._cache.get(key)
-            if isinstance(raw_existing, dict) and raw_existing.get("user_id") != user_id:
-                return None
-            existing = raw_existing if isinstance(raw_existing, dict) else None
-            updated = _mutate(existing)
-            self._cache.set(key, updated, ttl=eff_ttl)
-            return updated
+        return self._guarded_write(key, user_id, _mutate, eff_ttl)
 
     def delete_session_state(self, session_id: str, user_id: str) -> bool:
         """Delete session state only if owned by user_id."""
-        if self.get_session_state(session_id, user_id) is None:
+        if not session_id or not user_id:
             return False
-        return self._cache.delete(self._session_key(session_id))
+        key = self._session_key(session_id)
+        redis_client = self._get_healthy_redis_client()
+        if redis_client is not None:
+            return self._redis_cas_delete(redis_client, key, user_id)
+        with self._lock:
+            if self.get_session_state(session_id, user_id) is None:
+                return False
+            return self._cache.delete(key)
 
     # ------------------------------------------------------------------
     # 2. Multi-Agent Debate History Cache
@@ -228,17 +291,21 @@ class RedisSessionAndDebateStore:
         debate_payload: Dict[str, Any],
         ttl: int = DEFAULT_DEBATE_HISTORY_TTL,
     ) -> bool:
-        """Cache multi-agent debate transcript/summary bound to user_id."""
+        """Cache multi-agent debate transcript/summary bound to user_id (cannot overwrite another user's history)."""
         if not session_id or not user_id:
             raise ValueError("session_id and user_id are required")
         eff_ttl = self._effective_ttl(ttl, DEFAULT_DEBATE_HISTORY_TTL)
-        payload = {
-            **debate_payload,
-            "session_id": session_id,
-            "user_id": user_id,
-            "cached_at": datetime.now(timezone.utc).isoformat(),
-        }
-        return self._cache.set(self._debate_key(session_id), payload, ttl=eff_ttl)
+        key = self._debate_key(session_id)
+
+        def _mutate(_: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+            return {
+                **debate_payload,
+                "session_id": session_id,
+                "user_id": user_id,
+                "cached_at": datetime.now(timezone.utc).isoformat(),
+            }
+
+        return self._guarded_write(key, user_id, _mutate, eff_ttl) is not None
 
     def get_debate_history(
         self,
@@ -289,25 +356,20 @@ class RedisSessionAndDebateStore:
             payload["cached_at"] = datetime.now(timezone.utc).isoformat()
             return payload
 
-        redis_client = self._get_healthy_redis_client()
-        if redis_client is not None:
-            cas_result = self._redis_cas_update(redis_client, key, user_id, _mutate, eff_ttl)
-            if cas_result is not None:
-                return True
-
-        with self._lock:
-            raw_existing = self._cache.get(key)
-            if isinstance(raw_existing, dict) and raw_existing.get("user_id") != user_id:
-                return False
-            existing = raw_existing if isinstance(raw_existing, dict) else None
-            updated = _mutate(existing)
-            return self._cache.set(key, updated, ttl=eff_ttl)
+        return self._guarded_write(key, user_id, _mutate, eff_ttl) is not None
 
     def clear_debate_history(self, session_id: str, user_id: str) -> bool:
         """Clear cached debate history only if owned by user_id."""
-        if self.get_debate_history(session_id, user_id) is None:
+        if not session_id or not user_id:
             return False
-        return self._cache.delete(self._debate_key(session_id))
+        key = self._debate_key(session_id)
+        redis_client = self._get_healthy_redis_client()
+        if redis_client is not None:
+            return self._redis_cas_delete(redis_client, key, user_id)
+        with self._lock:
+            if self.get_debate_history(session_id, user_id) is None:
+                return False
+            return self._cache.delete(key)
 
     # ------------------------------------------------------------------
     # 3. Rate Limiting Tokens (Atomic Redis Lua or Thread-Safe Memory Fallback)

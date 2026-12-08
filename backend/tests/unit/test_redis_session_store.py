@@ -200,3 +200,72 @@ def test_redis_unavailable_fallback_health_states_and_serialization(monkeypatch)
     u_health = unhealthy_store.health_check()
     assert u_health["status"] == "unhealthy_redis"
     assert u_health["healthy"] is False
+
+
+def test_cross_tenant_overwrite_rejected_and_ownership_preserved() -> None:
+    """Existing session/debate owned by user_a cannot be overwritten by user_b."""
+    store = RedisSessionAndDebateStore(cache_manager=CacheManager(backend=InMemoryCacheBackend()))
+
+    assert store.set_session_state(
+        "sess-own-1",
+        "user-a",
+        {"status": "running", "user_id": "spoofed-user"},
+    )
+    # Spoofed user_id inside payload must not override explicit user_a
+    owned = store.get_session_state("sess-own-1", "user-a")
+    assert owned is not None
+    assert owned["user_id"] == "user-a"
+
+    # user_b attempting to overwrite sess-own-1 must be rejected
+    assert not store.set_session_state("sess-own-1", "user-b", {"status": "hijacked"})
+    # user_a's state must remain intact
+    after = store.get_session_state("sess-own-1", "user-a")
+    assert after is not None
+    assert after["status"] == "running"
+    assert after["user_id"] == "user-a"
+
+    # Same protection applies to debate history
+    assert store.set_debate_history("sess-own-1", "user-a", {"events": [{"step": 1}]})
+    assert not store.set_debate_history("sess-own-1", "user-b", {"events": [{"step": 99}]})
+    debate = store.get_debate_history("sess-own-1", "user-a")
+    assert debate is not None
+    assert debate["user_id"] == "user-a"
+    assert debate["events"] == [{"step": 1}]
+
+
+def test_redis_cas_retry_exhaustion_and_delete_ownership() -> None:
+    """CAS retry exhaustion must fail closed without unprotected set; CAS delete checks ownership."""
+    class WatchError(Exception):
+        pass
+
+    mock_pipe = MagicMock()
+    mock_pipe.get.return_value = None
+    mock_pipe.execute.side_effect = WatchError("conflict")
+
+    mock_client = MagicMock()
+    mock_client.pipeline.return_value = mock_pipe
+
+    mock_redis_backend = MagicMock(spec=RedisCacheBackend)
+    mock_redis_backend.backend_name = "redis"
+    mock_redis_backend.is_healthy.return_value = True
+    mock_redis_backend._client = mock_client
+
+    cache_manager = CacheManager(backend=mock_redis_backend)
+    cache_manager.set = MagicMock(side_effect=AssertionError("Must not fall back to unprotected set"))
+    store = RedisSessionAndDebateStore(cache_manager=cache_manager)
+
+    assert store.update_session_progress("sess-cas", "user-a", progress_percent=50) is None
+    assert store.append_debate_event("sess-cas", "user-a", {"agent": "cardio"}) is False
+
+    # Verify CAS delete rejects cross-tenant delete and allows owner delete
+    del_pipe = MagicMock()
+    del_pipe.get.return_value = '{"user_id": "user-a", "status": "running"}'
+    del_pipe.execute.return_value = [1]
+    mock_client.pipeline.return_value = del_pipe
+
+    assert store.delete_session_state("sess-cas", "user-b") is False
+    del_pipe.delete.assert_not_called()
+
+    assert store.delete_session_state("sess-cas", "user-a") is True
+    del_pipe.delete.assert_called_once()
+
