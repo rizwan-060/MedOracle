@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/auth/auth_provider.dart';
 import '../../../core/routing/route_names.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../widgets/auth_hero_header.dart';
@@ -12,14 +14,14 @@ import '../widgets/auth_primary_button.dart';
 ///
 /// Required fields only: email, password and confirmation. Submitting
 /// navigates to the dashboard, exactly like the previous unified auth screen.
-class SignUpScreen extends StatefulWidget {
+class SignUpScreen extends ConsumerStatefulWidget {
   const SignUpScreen({super.key});
 
   @override
-  State<SignUpScreen> createState() => _SignUpScreenState();
+  ConsumerState<SignUpScreen> createState() => _SignUpScreenState();
 }
 
-class _SignUpScreenState extends State<SignUpScreen> {
+class _SignUpScreenState extends ConsumerState<SignUpScreen> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
@@ -49,10 +51,44 @@ class _SignUpScreenState extends State<SignUpScreen> {
     return null;
   }
 
-  void _submit() {
+  String? _validatePassword(String? value) {
+    if (value == null || value.trim().isEmpty) {
+      return 'Required';
+    }
+    if (value.length < 8) {
+      return 'Minimum 8 characters';
+    }
+    return null;
+  }
+
+  String? _validateConfirmPassword(String? value) {
+    if (value == null || value.trim().isEmpty) {
+      return 'Required';
+    }
+    if (value != _passwordController.text) {
+      return 'Passwords do not match';
+    }
+    return null;
+  }
+
+  Future<void> _submit() async {
     FocusScope.of(context).unfocus();
-    if (_formKey.currentState?.validate() ?? false) {
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      return;
+    }
+    final ok = await ref.read(authControllerProvider.notifier).register(
+          email: _emailController.text,
+          password: _passwordController.text,
+        );
+    if (!mounted) return;
+    if (ok) {
       context.go(RouteNames.dashboard);
+    } else {
+      final err = ref.read(authControllerProvider).error ??
+          'Sign up failed. Try again.';
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(err)));
     }
   }
 
@@ -101,7 +137,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                 });
               },
               autofillHints: const <String>[AutofillHints.newPassword],
-              validator: _required,
+              validator: _validatePassword,
               onFieldSubmitted: (_) => _confirmPasswordFocus.requestFocus(),
             ),
             const SizedBox(height: 20),
@@ -118,11 +154,21 @@ class _SignUpScreenState extends State<SignUpScreen> {
               },
               textInputAction: TextInputAction.done,
               autofillHints: const <String>[AutofillHints.newPassword],
-              validator: _required,
+              validator: _validateConfirmPassword,
               onFieldSubmitted: (_) => _submit(),
             ),
             const SizedBox(height: 24),
-            AuthPrimaryButton(label: 'Sign Up', onPressed: _submit),
+            Builder(
+              builder: (context) {
+                final isLoading = ref.watch(
+                  authControllerProvider.select((s) => s.isLoading),
+                );
+                return AuthPrimaryButton(
+                  label: isLoading ? 'Creating Account...' : 'Sign Up',
+                  onPressed: isLoading ? null : _submit,
+                );
+              },
+            ),
             const SizedBox(height: 32),
             Text.rich(
               TextSpan(

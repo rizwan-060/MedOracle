@@ -93,8 +93,12 @@ class SimulateLifestyleScreen extends ConsumerWidget {
     );
   }
 
-  /// Stores the action plan and returns to the dashboard.
-  void _saveActionPlan(BuildContext context, WidgetRef ref) {
+  /// Stores the action plan (and persists scenario if authenticated), then returns.
+  Future<void> _saveActionPlan(BuildContext context, WidgetRef ref) async {
+    await ref
+        .read(counterfactualSimulationProvider.notifier)
+        .simulateWithBackend();
+    if (!context.mounted) return;
     ref
         .read(savedActionPlanProvider.notifier)
         .save(

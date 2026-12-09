@@ -1,41 +1,71 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/auth/auth_provider.dart';
+import '../../assessment/providers/assessment_session_provider.dart';
 import '../models/dashboard_models.dart';
 
-/// The signed-in user.
-///
-/// Swap this provider for the real auth/session provider once the backend
-/// session is wired up - the dashboard only reads [DashboardUser.firstName].
-final dashboardUserProvider = Provider<DashboardUser>(
-  (Ref ref) => const DashboardUser(firstName: 'Hafsa'),
-);
+/// The signed-in user (falls back to demo profile when unauthenticated).
+final dashboardUserProvider = Provider<DashboardUser>((Ref ref) {
+  final authUser = ref.watch(authControllerProvider).user;
+  if (authUser != null && authUser.fullName.trim().isNotEmpty) {
+    final firstName = authUser.fullName.trim().split(RegExp(r'\s+')).first;
+    return DashboardUser(firstName: firstName);
+  }
+  return const DashboardUser(firstName: 'Hafsa');
+});
 
 /// The latest risk result shown in the hero metric card.
-///
-/// Replace the body with a read of the persisted assessment history so the
-/// card reflects the most recent run instead of a seeded value.
-final latestRiskResultProvider = Provider<DashboardRiskResult>(
-  (Ref ref) => const DashboardRiskResult(
+final latestRiskResultProvider = Provider<DashboardRiskResult>((Ref ref) {
+  final session = ref.watch(assessmentSessionProvider);
+  final cardioScore = session.cardiovascularRiskPercent;
+  if (cardioScore != null) {
+    final rounded = cardioScore.round().clamp(0, 100);
+    final urgency = rounded >= 20
+        ? DashboardRiskUrgency.high
+        : (rounded >= 10
+            ? DashboardRiskUrgency.moderate
+            : DashboardRiskUrgency.low);
+    return DashboardRiskResult(
+      score: rounded,
+      condition: 'Cardiovascular Risk Assessment',
+      urgency: urgency,
+    );
+  }
+  return const DashboardRiskResult(
     score: 24,
     condition: 'Coronary Artery Disease Risk',
     urgency: DashboardRiskUrgency.high,
-  ),
-);
+  );
+});
 
 /// Assessments the user ran recently, newest first.
 final recentAssessmentsProvider = Provider<List<DashboardAssessment>>(
-  (Ref ref) => <DashboardAssessment>[
-    DashboardAssessment(
-      title: 'Type 2 Diabetes Check',
-      date: DateTime(2026, 10, 15),
-      status: DashboardAssessmentStatus.completed,
-    ),
-    DashboardAssessment(
-      title: 'General Wellness',
-      date: DateTime(2026, 9, 22),
-      status: DashboardAssessmentStatus.completed,
-    ),
-  ],
+  (Ref ref) {
+    final session = ref.watch(assessmentSessionProvider);
+    final seeded = <DashboardAssessment>[
+      DashboardAssessment(
+        title: 'Type 2 Diabetes Check',
+        date: DateTime(2026, 10, 15),
+        status: DashboardAssessmentStatus.completed,
+      ),
+      DashboardAssessment(
+        title: 'General Wellness',
+        date: DateTime(2026, 9, 22),
+        status: DashboardAssessmentStatus.completed,
+      ),
+    ];
+    if (session.hasLiveAssessment && session.lastSubmittedAt != null) {
+      return <DashboardAssessment>[
+        DashboardAssessment(
+          title: 'Multi-Model Risk Assessment',
+          date: session.lastSubmittedAt!,
+          status: DashboardAssessmentStatus.completed,
+        ),
+        ...seeded,
+      ];
+    }
+    return seeded;
+  },
 );
 
 /// Unread flag backing the notification bell badge.

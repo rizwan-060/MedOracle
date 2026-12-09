@@ -1,5 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/auth/auth_provider.dart';
+import '../../../core/network/api_client.dart';
+import '../../assessment/providers/assessment_session_provider.dart';
 import '../models/simulation_models.dart';
 
 /// The lifestyle changes currently being simulated.
@@ -42,9 +45,125 @@ class LifestyleInputsController extends Notifier<LifestyleInputs> {
 }
 
 /// The risk projection of the current [lifestyleInputsProvider] value.
+/// Uses backend counterfactual result when available, otherwise responsive
+/// client-side projection.
 final riskProjectionProvider = Provider<RiskProjection>((Ref ref) {
-  return RiskProjection.from(ref.watch(lifestyleInputsProvider));
+  final inputs = ref.watch(lifestyleInputsProvider);
+  final backendSim = ref.watch(counterfactualSimulationProvider);
+  if (backendSim.simulatedPercent != null && backendSim.baselinePercent != null) {
+    final base = backendSim.baselinePercent!.round().clamp(0, 100);
+    final sim = backendSim.simulatedPercent!.round().clamp(0, 100);
+    return RiskProjection(
+      baseline: base,
+      simulated: sim,
+      delta: (base - sim).clamp(0, 100),
+    );
+  }
+  return RiskProjection.from(inputs);
 });
+
+class CounterfactualSimulationState {
+  const CounterfactualSimulationState({
+    this.isLoading = false,
+    this.baselinePercent,
+    this.simulatedPercent,
+    this.scenarioId,
+    this.error,
+  });
+
+  final bool isLoading;
+  final double? baselinePercent;
+  final double? simulatedPercent;
+  final String? scenarioId;
+  final String? error;
+}
+
+class CounterfactualSimulationController
+    extends Notifier<CounterfactualSimulationState> {
+  @override
+  CounterfactualSimulationState build() => const CounterfactualSimulationState();
+
+  Future<void> simulateWithBackend() async {
+    final auth = ref.read(authControllerProvider);
+    if (!auth.isAuthenticated) return;
+
+    final inputs = ref.read(lifestyleInputsProvider);
+    final session = ref.read(assessmentSessionProvider);
+    final baseline = session.cardiovascularRiskPercent ?? 29.0;
+
+    final interventions = <Map<String, dynamic>>[];
+    if (inputs.walkThirtyMinutesDaily) {
+      interventions.add(<String, dynamic>{
+        'intervention_type': 'physical_activity',
+        'parameters': <String, dynamic>{'daily_minutes': 30},
+      });
+    }
+    if (inputs.quitSmoking) {
+      interventions.add(<String, dynamic>{
+        'intervention_type': 'smoking_cessation',
+        'parameters': <String, dynamic>{'quit': true},
+      });
+    }
+    if (inputs.weightKg > 0 || inputs.bloodPressureMmHg > 0) {
+      interventions.add(<String, dynamic>{
+        'intervention_type': 'dietary_modification',
+        'parameters': <String, dynamic>{
+          'target_weight_loss_kg': inputs.weightKg,
+          'target_sbp_reduction_mmhg': inputs.bloodPressureMmHg,
+        },
+      });
+    }
+    if (interventions.isEmpty) {
+      state = const CounterfactualSimulationState();
+      return;
+    }
+
+    state = const CounterfactualSimulationState(isLoading: true);
+    try {
+      final api = ref.read(medOracleApiClientProvider);
+      final res = await api.postJson(
+        '/api/v1/counterfactual/simulate',
+        body: <String, dynamic>{
+          'disease_domain': 'cardiovascular',
+          'current_risk_percent': baseline,
+          'horizons_days': const <int>[30, 180, 365],
+          'interventions': interventions,
+        },
+      ) as Map<String, dynamic>;
+
+      double? sim365;
+      double? base365 = baseline;
+      final comparisons = res['horizon_comparisons'];
+      if (comparisons is List && comparisons.isNotEmpty) {
+        final last = comparisons.last;
+        if (last is Map<String, dynamic>) {
+          sim365 = (last['counterfactual_risk_percent'] as num?)?.toDouble();
+          base365 =
+              (last['baseline_risk_percent'] as num?)?.toDouble() ?? baseline;
+        }
+      }
+
+      state = CounterfactualSimulationState(
+        isLoading: false,
+        baselinePercent: base365,
+        simulatedPercent: sim365,
+        scenarioId: res['scenario_id'] as String?,
+      );
+    } on ApiException catch (e) {
+      state = CounterfactualSimulationState(isLoading: false, error: e.message);
+    } catch (e) {
+      state = CounterfactualSimulationState(
+        isLoading: false,
+        error: e.toString(),
+      );
+    }
+  }
+}
+
+final counterfactualSimulationProvider = NotifierProvider<
+    CounterfactualSimulationController, CounterfactualSimulationState>(
+  CounterfactualSimulationController.new,
+);
 
 /// The action plan the user last saved.
 ///

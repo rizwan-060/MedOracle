@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/auth/auth_provider.dart';
 import '../../../core/routing/route_names.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
@@ -15,14 +17,14 @@ import '../widgets/auth_social_row.dart';
 ///
 /// Required fields only: email and password. Submitting navigates to the
 /// dashboard, exactly like the previous unified auth screen.
-class LoginScreen extends StatefulWidget {
+class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
 
   @override
-  State<LoginScreen> createState() => _LoginScreenState();
+  ConsumerState<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen> {
+class _LoginScreenState extends ConsumerState<LoginScreen> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
@@ -47,10 +49,24 @@ class _LoginScreenState extends State<LoginScreen> {
     return null;
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     FocusScope.of(context).unfocus();
-    if (_formKey.currentState?.validate() ?? false) {
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      return;
+    }
+    final ok = await ref.read(authControllerProvider.notifier).login(
+          email: _emailController.text,
+          password: _passwordController.text,
+        );
+    if (!mounted) return;
+    if (ok) {
       context.go(RouteNames.dashboard);
+    } else {
+      final err =
+          ref.read(authControllerProvider).error ?? 'Login failed. Try again.';
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(err)));
     }
   }
 
@@ -119,7 +135,17 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
             ),
             const SizedBox(height: 16),
-            AuthPrimaryButton(label: 'Log In', onPressed: _submit),
+            Builder(
+              builder: (context) {
+                final isLoading = ref.watch(
+                  authControllerProvider.select((s) => s.isLoading),
+                );
+                return AuthPrimaryButton(
+                  label: isLoading ? 'Logging In...' : 'Log In',
+                  onPressed: isLoading ? null : _submit,
+                );
+              },
+            ),
             const SizedBox(height: 32),
             AuthSocialRow(
               onGoogle: () => _comingSoon('Google sign-in'),

@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:medoracle/core/theme/app_colors.dart';
 import 'package:medoracle/core/theme/app_text_styles.dart';
@@ -5,6 +6,7 @@ import 'package:medoracle/core/widgets/disclaimer_text.dart';
 import 'package:medoracle/core/widgets/glass_pill_button.dart';
 import 'package:medoracle/core/widgets/gradient_cta_button.dart';
 import 'package:medoracle/data/models/doctor_model.dart';
+import 'package:medoracle/features/assessment/providers/assessment_session_provider.dart';
 import 'package:medoracle/features/doctors/widgets/doctor_card.dart';
 
 // Added import for the AssessmentHeader
@@ -14,7 +16,7 @@ import 'package:medoracle/features/assessment/widgets/assessment_header.dart';
 ///
 /// Lists the specialists that match the result and lets the patient book the
 /// next appointment.
-class DoctorRecommendationScreen extends StatelessWidget {
+class DoctorRecommendationScreen extends ConsumerWidget {
   const DoctorRecommendationScreen({
     super.key,
     this.onBack,
@@ -74,7 +76,14 @@ class DoctorRecommendationScreen extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final liveDoctors = ref.watch(
+      assessmentSessionProvider.select((s) => s.doctors),
+    );
+    final effectiveDoctors =
+        (identical(doctors, demoDoctors) && liveDoctors.isNotEmpty)
+            ? liveDoctors
+            : doctors;
     return Scaffold(
       backgroundColor: AppColors.refCanvasBottom,
       body: DecoratedBox(
@@ -108,11 +117,14 @@ class DoctorRecommendationScreen extends StatelessWidget {
                         style: AppTextStyles.resultsBody,
                       ),
                       const SizedBox(height: 22),
-                      for (int index = 0; index < doctors.length; index++) ...<Widget>[
+                      for (int index = 0;
+                          index < effectiveDoctors.length;
+                          index++) ...<Widget>[
                         if (index > 0) const SizedBox(height: 12),
                         DoctorCard(
-                          doctor: doctors[index],
-                          onTap: () => onSelectDoctor?.call(doctors[index]),
+                          doctor: effectiveDoctors[index],
+                          onTap: () =>
+                              onSelectDoctor?.call(effectiveDoctors[index]),
                         ),
                       ],
                       const SizedBox(height: 24),

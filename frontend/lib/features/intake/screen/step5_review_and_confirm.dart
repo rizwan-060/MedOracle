@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/routing/route_names.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../assessment/providers/assessment_session_provider.dart';
 import '../providers/as5_review_provider.dart';
 import '../widgets/assessment_chrome.dart';
 import '../widgets/review_card_contents.dart';
@@ -21,13 +22,25 @@ class ReviewAndConfirmScreen extends ConsumerStatefulWidget {
 }
 
 class _ReviewAndConfirmScreenState extends ConsumerState<ReviewAndConfirmScreen> {
-  void _submit(As5ReviewController controller, As5ReviewState state) {
-    if (state.submitted) return;
-    controller.submit();
-    Future<void>.delayed(const Duration(seconds: 1), () {
-      if (!mounted || !context.mounted) return;
-      context.go(RouteNames.resultsReports);
-    });
+  Future<void> _submit(
+    As5ReviewController controller,
+    As5ReviewState state,
+  ) async {
+    final sessionState = ref.read(assessmentSessionProvider);
+    if (state.submitted || sessionState.isSubmitting) return;
+    final ok = await ref
+        .read(assessmentSessionProvider.notifier)
+        .submitFullIntakeAndAssess();
+    if (!mounted || !context.mounted) return;
+    if (!ok) {
+      final err = ref.read(assessmentSessionProvider).error ??
+          'Assessment submission failed.';
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(err)));
+      return;
+    }
+    context.go(RouteNames.resultsReports);
   }
 
   List<ReviewDeckData> _cards(As5ReviewController controller) {
@@ -67,6 +80,9 @@ class _ReviewAndConfirmScreenState extends ConsumerState<ReviewAndConfirmScreen>
   Widget build(BuildContext context) {
     final As5ReviewState state = ref.watch(as5ReviewProvider);
     final As5ReviewController controller = ref.read(as5ReviewProvider.notifier);
+    final bool isSubmitting = ref.watch(
+      assessmentSessionProvider.select((s) => s.isSubmitting),
+    );
 
     return Scaffold(
       resizeToAvoidBottomInset: false,
@@ -128,8 +144,10 @@ class _ReviewAndConfirmScreenState extends ConsumerState<ReviewAndConfirmScreen>
             ),
           ),
           AssessmentFooter(
-            ctaLabel: state.submitted ? '✓ Submitted' : 'Submit Assessment',
-            ctaEnabled: true,
+            ctaLabel: isSubmitting
+                ? 'Analyzing...'
+                : (state.submitted ? '✓ Submitted' : 'Submit Assessment'),
+            ctaEnabled: !isSubmitting,
             ctaColor: state.submitted
                 ? AppColors.submittedGreen
                 : AppColors.terracottaAccent,

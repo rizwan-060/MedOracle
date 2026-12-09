@@ -1,6 +1,8 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../providers/assessment_session_provider.dart';
 import '../widgets/assessment_actions.dart';
 import '../widgets/assessment_header.dart';
 import '../widgets/doctor_to_see_band.dart';
@@ -15,7 +17,7 @@ typedef AssessmentPrimaryFindingScreen = AssessmentMainFindingScreen;
 /// First assessment output shown after the intake wizard is submitted
 /// (design: v8 Step 6A "Stacked reports, heart on top"). The primary action
 /// is handed in by the router and advances to the risk trajectory screen.
-class AssessmentMainFindingScreen extends StatelessWidget {
+class AssessmentMainFindingScreen extends ConsumerWidget {
   const AssessmentMainFindingScreen({
     super.key,
     this.onTrajectoryAction,
@@ -34,7 +36,15 @@ class AssessmentMainFindingScreen extends StatelessWidget {
   final VoidCallback? onClose;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(assessmentSessionProvider);
+    final cardioPct = session.cardiovascularRiskPercent;
+    final liveSummary = session.clinicalSummary;
+    final String urgencyLabel = cardioPct == null
+        ? 'High Urgency'
+        : (cardioPct >= 20
+            ? 'High Urgency'
+            : (cardioPct >= 10 ? 'Moderate Urgency' : 'Low Urgency'));
     return Scaffold(
       backgroundColor: AppColors.canvasBackground,
       body: Container(
@@ -62,7 +72,15 @@ class AssessmentMainFindingScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
-                      MainFindingCard(onReasoningTap: onReasoningAction),
+                      MainFindingCard(
+                        onReasoningTap: onReasoningAction,
+                        confidence: cardioPct ?? 88.5,
+                        urgencyLabel: urgencyLabel,
+                        summary: liveSummary ??
+                            'Your reported chest pain on exertion, blood pressure history and '
+                                'cholesterol results together point to an elevated risk of heart '
+                                'disease. We recommend an in-person check-up with a specialist soon.',
+                      ),
                       DoctorToSeeBand(),
                       StackedReportsCard(),
                     ],
