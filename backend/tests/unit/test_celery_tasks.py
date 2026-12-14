@@ -298,8 +298,8 @@ def test_failure_modes_db_redis_timeout_and_retryable_classification() -> None:
             return_value={"consensus_verdict": {"ok": True}},
         ),
         patch(
-            "app.tasks.analysis_tasks._update_db_session",
-            side_effect=[True, False],  # running=True, completed=False
+            "app.tasks.analysis_tasks._finalize_db_execution",
+            return_value="db_error",
         ),
     ):
         db_fail_res = execute_multi_agent_analysis(
@@ -365,3 +365,240 @@ def test_dispatch_routing_and_delay_failure_fallback() -> None:
     assert res_inline["dispatch_mode"] == "inline_fallback"
     assert res_inline["distributed_worker"] is False
     assert res_inline["status"] == "completed"
+
+
+def test_concurrent_duplicate_delivery_only_one_claims(tmp_path) -> None:
+    """Two threads racing with independent DB transactions: only one may execute."""
+    import threading
+    import time
+
+    db_file = tmp_path / "concurrent_claim.db"
+    engine = create_engine(
+        f"sqlite:///{db_file}",
+        connect_args={"check_same_thread": False, "timeout": 30},
+    )
+    Base.metadata.create_all(bind=engine)
+    SessionFactory = sessionmaker(
+        autocommit=False, autoflush=False, bind=engine, expire_on_commit=False
+    )
+
+    with SessionFactory() as db:
+        db.add(User(id="u-race", email="race@medoracle.ai", hashed_password="x", full_name="Race"))
+        db.add(AnalysisSession(id="sess-race", user_id="u-race", status="pending", progress_percent=0))
+        db.commit()
+
+    store = RedisSessionAndDebateStore(cache_manager=CacheManager(backend=InMemoryCacheBackend()))
+    barrier = threading.Barrier(2)
+    exec_count = 0
+    exec_lock = threading.Lock()
+    results: list[Dict[str, Any]] = []
+
+    def _slow_graph(*args: Any, **kwargs: Any) -> Dict[str, Any]:
+        nonlocal exec_count
+        with exec_lock:
+            exec_count += 1
+        time.sleep(0.15)
+        return {"consensus_verdict": {"winner": "single"}, "safety_warnings": []}
+
+    def _worker() -> None:
+        barrier.wait()
+        res = execute_multi_agent_analysis(
+            session_id="sess-race",
+            user_id="u-race",
+            state_payload={},
+            store=store,
+            session_factory=SessionFactory,
+        )
+        results.append(res)
+
+    with patch("app.tasks.analysis_tasks.run_clinical_graph", side_effect=_slow_graph):
+        t1 = threading.Thread(target=_worker)
+        t2 = threading.Thread(target=_worker)
+        t1.start()
+        t2.start()
+        t1.join(timeout=10)
+        t2.join(timeout=10)
+
+    assert exec_count == 1
+    statuses = sorted(r["status"] for r in results)
+    assert statuses == ["completed", "running"]
+    dup = next(r for r in results if r["status"] == "running")
+    assert dup["skipped_duplicate"] is True
+    assert dup["in_progress"] is True
+
+
+def test_expired_lease_recovery_and_stale_worker_fencing() -> None:
+    """Expired lease can be reclaimed; slow original worker is fenced out on write."""
+    from datetime import datetime, timedelta, timezone
+    from app.tasks.analysis_tasks import _claim_db_execution, _finalize_db_execution
+
+    SessionFactory = _sqlite_session_factory()
+    with SessionFactory() as db:
+        db.add(User(id="u-lease", email="lease@medoracle.ai", hashed_password="x", full_name="Lease"))
+        db.add(AnalysisSession(id="sess-lease", user_id="u-lease", status="pending", progress_percent=0))
+        db.commit()
+
+    # Worker A claims session
+    status_a, _ = _claim_db_execution(SessionFactory, "sess-lease", "u-lease", "tokenA", lease_seconds=60)
+    assert status_a == "claimed"
+
+    # Simulate Worker A stalling past lease expiry (bypass ORM onupdate)
+    from sqlalchemy import update as sa_update
+    with SessionFactory() as db:
+        db.execute(
+            sa_update(AnalysisSession)
+            .where(AnalysisSession.id == "sess-lease")
+            .values(updated_at=datetime.now(timezone.utc) - timedelta(seconds=120))
+        )
+        db.commit()
+
+    # Worker B reclaims expired lease and completes
+    status_b, _ = _claim_db_execution(SessionFactory, "sess-lease", "u-lease", "tokenB", lease_seconds=60)
+    assert status_b == "claimed"
+    fin_b = _finalize_db_execution(
+        SessionFactory,
+        "sess-lease",
+        "u-lease",
+        "tokenB",
+        status="completed",
+        current_phase="completed",
+        progress_percent=100,
+        consensus_verdict={"authoritative": "workerB"},
+    )
+    assert fin_b == "updated"
+
+    # Old Worker A wakes up and tries to overwrite with stale tokenA -> fenced out
+    fin_a = _finalize_db_execution(
+        SessionFactory,
+        "sess-lease",
+        "u-lease",
+        "tokenA",
+        status="failed",
+        current_phase="error",
+        progress_percent=100,
+        error_message="stale error",
+    )
+    assert fin_a == "stale_claim"
+
+    with SessionFactory() as db:
+        final_row = db.get(AnalysisSession, "sess-lease")
+        assert final_row is not None
+        assert final_row.status == "completed"
+        assert final_row.consensus_verdict == {"authoritative": "workerB"}
+
+
+def test_retry_lifecycle_retrying_then_success_and_exhaustion() -> None:
+    SessionFactory = _sqlite_session_factory()
+    with SessionFactory() as db:
+        db.add(User(id="u-ret", email="ret@medoracle.ai", hashed_password="x", full_name="Retry"))
+        db.add(AnalysisSession(id="sess-ret", user_id="u-ret", status="pending", progress_percent=0))
+        db.commit()
+
+    store = RedisSessionAndDebateStore(cache_manager=CacheManager(backend=InMemoryCacheBackend()))
+
+    # 1. First retryable failure with can_retry=True -> status='retrying', reraises
+    with patch("app.tasks.analysis_tasks.run_clinical_graph", side_effect=ConnectionError("transient")):
+        with pytest.raises(ConnectionError):
+            execute_multi_agent_analysis(
+                session_id="sess-ret",
+                user_id="u-ret",
+                state_payload={},
+                store=store,
+                session_factory=SessionFactory,
+                reraise_retryable=True,
+                can_retry=True,
+            )
+
+    with SessionFactory() as db:
+        row = db.get(AnalysisSession, "sess-ret")
+        assert row is not None
+        assert row.status == "retrying"
+
+    # 2. Retry succeeds -> status='completed'
+    with patch(
+        "app.tasks.analysis_tasks.run_clinical_graph",
+        return_value={"consensus_verdict": {"recovered": True}, "safety_warnings": []},
+    ):
+        ok_res = execute_multi_agent_analysis(
+            session_id="sess-ret",
+            user_id="u-ret",
+            state_payload={},
+            store=store,
+            session_factory=SessionFactory,
+            reraise_retryable=True,
+            can_retry=False,
+        )
+    assert ok_res["status"] == "completed"
+
+    # 3. Exhausted retries on a fresh session -> status='failed'
+    with SessionFactory() as db:
+        db.add(AnalysisSession(id="sess-exh", user_id="u-ret", status="pending", progress_percent=0))
+        db.commit()
+
+    with patch("app.tasks.analysis_tasks.run_clinical_graph", side_effect=TimeoutError("still down")):
+        with pytest.raises(TimeoutError):
+            execute_multi_agent_analysis(
+                session_id="sess-exh",
+                user_id="u-ret",
+                state_payload={},
+                store=store,
+                session_factory=SessionFactory,
+                reraise_retryable=True,
+                can_retry=False,
+            )
+
+    with SessionFactory() as db:
+        exh_row = db.get(AnalysisSession, "sess-exh")
+        assert exh_row is not None
+        assert exh_row.status == "failed"
+
+
+def test_completed_db_reconciles_stale_redis_and_celery_apply_eager() -> None:
+    """Authoritative completed DB repairs stale Redis; Celery .apply() runs on Python 3.14."""
+    SessionFactory = _sqlite_session_factory()
+    with SessionFactory() as db:
+        db.add(User(id="u-rec", email="rec@medoracle.ai", hashed_password="x", full_name="Reconcile"))
+        db.add(
+            AnalysisSession(
+                id="sess-rec",
+                user_id="u-rec",
+                status="completed",
+                current_phase="completed",
+                progress_percent=100,
+                consensus_verdict={"done": True},
+            )
+        )
+        db.commit()
+
+    store = RedisSessionAndDebateStore(cache_manager=CacheManager(backend=InMemoryCacheBackend()))
+    store.set_session_state("sess-rec", "u-rec", {"status": "running", "progress_percent": 10})
+
+    res = execute_multi_agent_analysis(
+        session_id="sess-rec",
+        user_id="u-rec",
+        state_payload={},
+        store=store,
+        session_factory=SessionFactory,
+    )
+    assert res["status"] == "completed"
+    assert res["skipped_duplicate"] is True
+
+    repaired = store.get_session_state("sess-rec", "u-rec")
+    assert repaired is not None
+    assert repaired["status"] == "completed"
+    assert repaired["reconciled_from_db"] is True
+
+    # Verify real Celery task serialization & eager execution on Python 3.14 / Celery 5.7.0
+    with (
+        patch("app.tasks.analysis_tasks.SessionLocal", SessionFactory),
+        patch(
+            "app.tasks.analysis_tasks.run_clinical_graph",
+            return_value={"consensus_verdict": {"via": "celery_apply"}, "safety_warnings": []},
+        ),
+    ):
+        eager_result = run_multi_agent_analysis_task.apply(
+            args=("sess-eager-1", "u-rec", {"symptoms": ["fatigue"]}, True)
+        ).get()
+    assert eager_result["status"] == "completed"
+    assert eager_result["consensus_reached"] is True
+
