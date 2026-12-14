@@ -2,6 +2,7 @@ services:
   redis:
     image: redis:7-alpine
     container_name: medoracle-redis
+    restart: unless-stopped
     ports:
       - "6379:6379"
     healthcheck:
@@ -9,10 +10,13 @@ services:
       interval: 10s
       timeout: 3s
       retries: 5
+    networks:
+      - medoracle_net
 
   backend:
     image: python:3.14-slim
     container_name: medoracle-backend
+    restart: unless-stopped
     working_dir: /app
     volumes:
       - ./backend:/app
@@ -20,21 +24,33 @@ services:
       sh -c "pip install --no-cache-dir -r requirements.txt &&
       uvicorn app.main:app --host 0.0.0.0 --port 8000"
     env_file:
-      - ./backend/.env
+      - path: ./backend/.env
+        required: false
     environment:
+      PYTHONPATH: /app
       REDIS_URL: redis://redis:6379/0
       CELERY_BROKER_URL: redis://redis:6379/0
       CELERY_RESULT_BACKEND: redis://redis:6379/0
       CELERY_TASK_ALWAYS_EAGER: "false"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
     depends_on:
       redis:
         condition: service_healthy
+    networks:
+      - medoracle_net
 
   celery_worker:
     image: python:3.14-slim
     container_name: medoracle-celery-worker
+    restart: unless-stopped
     working_dir: /app
     volumes:
       - ./backend:/app
@@ -42,13 +58,22 @@ services:
       sh -c "pip install --no-cache-dir -r requirements.txt &&
       celery -A app.tasks.celery_app:celery_app worker --loglevel=info --concurrency=2"
     env_file:
-      - ./backend/.env
+      - path: ./backend/.env
+        required: false
     environment:
+      PYTHONPATH: /app
       REDIS_URL: redis://redis:6379/0
       CELERY_BROKER_URL: redis://redis:6379/0
       CELERY_RESULT_BACKEND: redis://redis:6379/0
       CELERY_TASK_ALWAYS_EAGER: "false"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       redis:
         condition: service_healthy
+    networks:
+      - medoracle_net
 
+networks:
+  medoracle_net:
+    driver: bridge
