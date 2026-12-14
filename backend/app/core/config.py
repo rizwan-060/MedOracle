@@ -60,11 +60,18 @@ class Settings(BaseSettings):
     llm_retry_backoff: float = 1.0  # Exponential backoff base factor (seconds)
     llm_timeout: float = 30.0  # Request timeout in seconds
 
-    # Redis & Caching (Step 9.1)
+    # Redis & Caching (Step 9.1 / 15.1)
     redis_url: str | None = None  # e.g. "redis://localhost:6379/0"
     redis_cache_enabled: bool = True
     redis_default_ttl: int = 600  # Default TTL in seconds (10 mins)
     redis_key_prefix: str = "medoracle"
+
+    # Celery Asynchronous Task Queue (Step 15.2)
+    celery_broker_url: str | None = None  # Defaults to redis_url or memory://
+    celery_result_backend: str | None = None  # Defaults to redis_url or cache+memory://
+    celery_task_always_eager: bool = False
+    celery_task_soft_time_limit: int = 300
+    celery_task_time_limit: int = 360
 
     model_config = SettingsConfigDict(
         env_file=str(BASE_DIR / ".env"),
