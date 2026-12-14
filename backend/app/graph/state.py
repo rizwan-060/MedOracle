@@ -37,6 +37,23 @@ class ClinicalAgentState(TypedDict, total=False):
     errors: Annotated[List[str], operator.add]
     warnings: Annotated[List[str], operator.add]
 
+    # Consensus Resolution Pipeline (Step 12)
+    contradiction_result: Optional[Dict[str, Any]]
+    debate_transcript: Optional[Dict[str, Any]]
+    recalibration_result: Optional[Dict[str, Any]]
+    consensus_resolution: Optional[Dict[str, Any]]
+    audit_transcript: Optional[Dict[str, Any]]
+
+    # Explainable Reasoning Graph (Step 13.1)
+    reasoning_graph: Optional[Dict[str, Any]]
+
+    # Disease Trajectory Forecasting (Step 13.2)
+    longitudinal_history: Optional[Dict[str, Any]]
+    disease_trajectory: Optional[Dict[str, Any]]
+
+    # Counterfactual Lifestyle Simulator (Step 13.3)
+    counterfactuals: Optional[List[Dict[str, Any]]]
+
     # Workflow Status Tracking
     current_phase: str
     status: str
@@ -71,6 +88,15 @@ def create_initial_graph_state(
         "medical_history_output": None,
         "laboratory_output": None,
         "risk_prediction_output": None,
+        "contradiction_result": None,
+        "debate_transcript": None,
+        "recalibration_result": None,
+        "consensus_resolution": None,
+        "audit_transcript": None,
+        "reasoning_graph": None,
+        "longitudinal_history": None,
+        "disease_trajectory": None,
+        "counterfactuals": None,
         "agent_outputs": [],
         "errors": [],
         "warnings": [],

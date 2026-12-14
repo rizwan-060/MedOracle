@@ -17,7 +17,15 @@ from app.schemas.patient import (
     PatientProfileUpdate,
 )
 from app.schemas.symptoms import SymptomReportCreate, SymptomReportResponse
-from app.schemas.laboratory import LabResultCreate, LabResultResponse
+from app.schemas.laboratory import (
+    BiomarkerNormalizationBatchRequest,
+    BiomarkerNormalizationBatchResponse,
+    BiomarkerValues,
+    LabResultCreate,
+    LabResultResponse,
+    NormalizedBiomarkerRecord,
+    RawExtractedBiomarkerItem,
+)
 from app.schemas.risk import (
     CkdEpiRequest,
     CkdEpiResponse,
@@ -78,6 +86,33 @@ from app.schemas.llm import (
     LLMProviderInfo,
     LLMStatusResponse,
     LLMTestRequest,
+)
+from app.schemas.consensus import (
+    AgentChallenge,
+    AgentRebuttal,
+    ChallengeStatus,
+    ClaimRecalibrationRecord,
+    ClinicalEvidenceItem,
+    ConfidenceRecalibrationResult,
+    ContradictionCategory,
+    ContradictionIssue,
+    ContradictionMatrixResult,
+    ContradictionSeverity,
+    ContradictionTestRequest,
+    ContradictionTestResponse,
+    DebateTestRequest,
+    DebateTestResponse,
+    DebateTranscript,
+    DomainEpistemicDoubt,
+    EvidenceSourceType,
+    EvidenceSupportClassification,
+    EvidenceValidityState,
+    NLIAnalysisRecord,
+    NLIRelation,
+    RebuttalDisposition,
+    RecalibrationTestRequest,
+    RecalibrationTestResponse,
+    TargetOrganDamageState,
 )
 
 __all__ = [
@@ -143,4 +178,79 @@ __all__ = [
     "LLMStatusResponse",
     "LLMTestRequest",
     "LLMClinicalTestOutput",
+    "ContradictionSeverity",
+    "ContradictionCategory",
+    "ContradictionIssue",
+    "ContradictionMatrixResult",
+    "ContradictionTestRequest",
+    "ContradictionTestResponse",
+    "AgentChallenge",
+    "AgentRebuttal",
+    "ChallengeStatus",
+    "RebuttalDisposition",
+    "NLIRelation",
+    "NLIAnalysisRecord",
+    "DebateTranscript",
+    "DebateTestRequest",
+    "DebateTestResponse",
+    "ClaimRecalibrationRecord",
+    "DomainEpistemicDoubt",
+    "ConfidenceRecalibrationResult",
+    "RecalibrationTestRequest",
+    "RecalibrationTestResponse",
+    "ClinicalEvidenceItem",
+    "EvidenceSourceType",
+    "EvidenceValidityState",
+    "EvidenceSupportClassification",
+    "TargetOrganDamageState",
 ]
+
+from app.schemas.debate_events import (
+    DebateEvent,
+    EventStatus,
+    EventType,
+)
+from app.schemas.trajectory import (
+    BiomarkerTrendSummary,
+    DiseaseTrajectoryResult,
+    HorizonProjection,
+    LongitudinalFeatureVector,
+    TrajectoryComparisonResponse,
+    TrajectoryDirection,
+    TrajectoryForecastRequest,
+    TrajectoryForecastResponse,
+    TrajectoryObservationCreate,
+    TrajectoryObservationResponse,
+)
+
+from app.schemas.counterfactual import (
+    CounterfactualHorizonComparison,
+    CounterfactualSimulateRequest,
+    CounterfactualSimulateResponse,
+    CounterfactualSimulationResult,
+    InterventionEvaluation,
+    InterventionSpec,
+)
+
+__all__.extend([
+    "DebateEvent",
+    "EventStatus",
+    "EventType",
+    "BiomarkerTrendSummary",
+    "DiseaseTrajectoryResult",
+    "HorizonProjection",
+    "LongitudinalFeatureVector",
+    "TrajectoryComparisonResponse",
+    "TrajectoryDirection",
+    "TrajectoryForecastRequest",
+    "TrajectoryForecastResponse",
+    "TrajectoryObservationCreate",
+    "TrajectoryObservationResponse",
+    "CounterfactualHorizonComparison",
+    "CounterfactualSimulateRequest",
+    "CounterfactualSimulateResponse",
+    "CounterfactualSimulationResult",
+    "InterventionEvaluation",
+    "InterventionSpec",
+])
+
