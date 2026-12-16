@@ -92,7 +92,7 @@ class PatientProfileRepository:
             self.db.add(profile)
         else:
             for key, val in kwargs.items():
-                if val is not None and hasattr(profile, key):
+                if hasattr(profile, key):
                     setattr(profile, key, val)
         self.db.commit()
         self.db.refresh(profile)

@@ -2,7 +2,7 @@
 
 from datetime import date, datetime
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class PatientProfileBase(BaseModel):
@@ -19,6 +19,16 @@ class PatientProfileBase(BaseModel):
     sleep_hours: Optional[float] = Field(None, ge=0.0, le=24.0)
     daily_fruit_veg_intake: Optional[bool] = None
     stress_level: Optional[str] = Field(None, pattern="^(low|moderate|high)$")
+
+    @field_validator("stress_level", mode="before")
+    @classmethod
+    def normalize_stress_level(cls, value: Any) -> Any:
+        if value is None:
+            return None
+        if isinstance(value, str):
+            cleaned = value.strip().lower()
+            return cleaned if cleaned else None
+        return value
 
 
 class PatientProfileCreate(PatientProfileBase):

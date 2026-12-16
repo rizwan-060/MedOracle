@@ -609,6 +609,8 @@ class AnalysisRunResponse(BaseModel):
     counterfactuals: Optional[List[Dict[str, Any]]] = None
     recommended_specialty: Optional[str] = None
     doctor_recommendations: List[Dict[str, Any]] = Field(default_factory=list)
+    emergency_warning: Optional[str] = None
+    error_message: Optional[str] = None
     agent_outputs: List[Dict[str, Any]] = Field(default_factory=list)
     created_at: datetime
     completed_at: Optional[datetime] = None

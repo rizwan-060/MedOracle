@@ -111,7 +111,8 @@ class AssessmentSessionController extends Notifier<AssessmentSessionState> {
 
     try {
       final latestRes = await _api.getJson('/api/v1/analysis/latest');
-      if (latestRes is Map<String, dynamic>) {
+      if (latestRes is Map<String, dynamic> &&
+          latestRes['status'] == 'completed') {
         latestBundle = latestRes;
         if (latestRes['doctor_recommendations'] is List) {
           matchedDoctors =

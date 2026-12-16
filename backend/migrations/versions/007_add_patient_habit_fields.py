@@ -43,3 +43,4 @@ def downgrade() -> None:
         op.drop_column("patient_profiles", "daily_fruit_veg_intake")
     if "sleep_hours" in existing_cols:
         op.drop_column("patient_profiles", "sleep_hours")
+

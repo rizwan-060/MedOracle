@@ -4,15 +4,16 @@ from __future__ import annotations
 
 import json
 import logging
+import uuid
 from datetime import date, datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy.orm import Session
 
 from app.agents.explainability_agent import compute_source_hash
-from app.database.models import AnalysisSession, User
+from app.core.redis import RedisSessionAndDebateStore
+from app.database.models import AgentOutput, AnalysisSession, User
 from app.database.repositories import (
-    AgentOutputRepository,
     AnalysisSessionRepository,
     LabResultRepository,
     MedicalHistoryRepository,
@@ -52,9 +53,59 @@ def _normalize_urgency(raw: Optional[str]) -> str:
     return "routine"
 
 
+def _to_dict(obj: Any) -> Dict[str, Any]:
+    if obj is None:
+        return {}
+    if isinstance(obj, dict):
+        return obj
+    if hasattr(obj, "model_dump"):
+        return dict(obj.model_dump())
+    return {}
+
+
+def _sync_redis_state(
+    store: Optional[RedisSessionAndDebateStore],
+    session_id: str,
+    user_id: str,
+    *,
+    status: str,
+    current_phase: str,
+    progress_percent: int,
+    extra: Optional[Dict[str, Any]] = None,
+) -> None:
+    """Best-effort Redis session sync consistent with Step 15.1 ownership guards."""
+    if store is None:
+        return
+    try:
+        existing = store.get_session_state(session_id, user_id)
+        if existing is None:
+            store.set_session_state(
+                session_id,
+                user_id,
+                {
+                    "status": status,
+                    "current_phase": current_phase,
+                    "progress_percent": progress_percent,
+                    **(extra or {}),
+                },
+            )
+        else:
+            store.update_session_progress(
+                session_id,
+                user_id,
+                status=status,
+                current_phase=current_phase,
+                progress_percent=progress_percent,
+                extra=extra,
+            )
+    except Exception as exc:
+        logger.warning("Redis state sync failed for session=%s: %s", session_id, exc)
+
+
 def _serialize_session(
     row: AnalysisSession,
     patient_assessment: Optional[Dict[str, Any]] = None,
+    emergency_warning: Optional[str] = None,
 ) -> AnalysisRunResponse:
     outputs = [
         {
@@ -67,6 +118,10 @@ def _serialize_session(
         }
         for ao in (row.agent_outputs or [])
     ]
+    verdict = row.consensus_verdict if isinstance(row.consensus_verdict, dict) else None
+    resolved_warning = emergency_warning or (
+        verdict.get("emergency_warning") if verdict else None
+    )
     return AnalysisRunResponse(
         session_id=row.id,
         status=row.status,
@@ -74,13 +129,15 @@ def _serialize_session(
         consensus_score=row.consensus_score,
         has_minority_dissent=row.has_minority_dissent,
         patient_assessment=patient_assessment,
-        consensus_verdict=row.consensus_verdict,
+        consensus_verdict=verdict,
         debate_summary=row.debate_summary,
         reasoning_graph=row.reasoning_graph,
         disease_trajectory=row.disease_trajectory,
         counterfactuals=row.counterfactuals if isinstance(row.counterfactuals, list) else None,
         recommended_specialty=row.recommended_specialty,
         doctor_recommendations=row.doctor_recommendations or [],
+        emergency_warning=resolved_warning,
+        error_message=row.error_message,
         agent_outputs=outputs,
         created_at=row.created_at,
         completed_at=row.completed_at,
@@ -93,6 +150,7 @@ def run_full_patient_analysis(
     *,
     include_consensus: bool = True,
     provider: Optional[str] = None,
+    redis_store: Optional[RedisSessionAndDebateStore] = None,
 ) -> AnalysisRunResponse:
     """Load stored patient DB records, run ML + LangGraph pipeline, and persist full session."""
     profile = PatientProfileRepository(db).get_by_user_id(user.id)
@@ -109,11 +167,22 @@ def run_full_patient_analysis(
     except Exception as exc:
         logger.warning("RealtimePredictor baseline unavailable for user=%s: %s", user.id, exc)
 
-    # 2. Create AnalysisSession row in running state
+    # 2. Create AnalysisSession row in running state with claim token
+    claim_token = uuid.uuid4().hex[:16]
     session_repo = AnalysisSessionRepository(db)
     session_row = session_repo.create(
         user_id=user.id,
         symptom_report_id=latest_symptom.id if latest_symptom else None,
+        status="running",
+        current_phase=f"running:{claim_token}",
+        progress_percent=10,
+    )
+
+    store = redis_store if redis_store is not None else RedisSessionAndDebateStore()
+    _sync_redis_state(
+        store,
+        session_row.id,
+        user.id,
         status="running",
         current_phase="langgraph_orchestration",
         progress_percent=10,
@@ -157,7 +226,9 @@ def run_full_patient_analysis(
             "notes": history.notes,
         }
 
-    lab_data: Dict[str, Any] = dict(latest_lab.biomarkers) if latest_lab and latest_lab.biomarkers else {}
+    lab_data: Dict[str, Any] = (
+        dict(latest_lab.biomarkers) if latest_lab and latest_lab.biomarkers else {}
+    )
     ml_predictions: Dict[str, Any] = patient_assessment or {}
 
     initial_state = create_initial_graph_state(
@@ -175,6 +246,7 @@ def run_full_patient_analysis(
     try:
         final_state = run_clinical_graph(initial_state, include_consensus=include_consensus)
     except Exception as exc:
+        db.rollback()
         session_repo.update_status(
             session_id=session_row.id,
             status="failed",
@@ -182,34 +254,18 @@ def run_full_patient_analysis(
             progress_percent=100,
             error_message=str(exc),
         )
+        _sync_redis_state(
+            store,
+            session_row.id,
+            user.id,
+            status="failed",
+            current_phase="error",
+            progress_percent=100,
+            extra={"error_message": str(exc)},
+        )
         raise
 
-    # 4. Persist AgentOutput child rows
-    agent_repo = AgentOutputRepository(db)
-    raw_outputs = final_state.get("agent_outputs") or []
-    for out in raw_outputs:
-        if not isinstance(out, dict):
-            continue
-        raw_findings = out.get("findings")
-        findings_text = (
-            raw_findings
-            if isinstance(raw_findings, str)
-            else json.dumps(raw_findings if raw_findings is not None else {})
-        )
-        agent_repo.create(
-            analysis_session_id=session_row.id,
-            agent_role=str(out.get("agent_role") or "specialist"),
-            findings=findings_text,
-            confidence=float(out.get("confidence") or 50.0),
-            reasoning_chain=list(out.get("reasoning_chain") or []),
-            evidence=list(out.get("evidence") or []),
-            challenges=list(out.get("challenges") or []),
-        )
-
-    consensus = final_state.get("consensus_resolution")
-    if not isinstance(consensus, dict):
-        consensus = {}
-
+    consensus = _to_dict(final_state.get("consensus_resolution"))
     contradiction_res = final_state.get("contradiction_result")
     debate_tr = final_state.get("debate_transcript")
     recal_res = final_state.get("recalibration_result")
@@ -223,23 +279,24 @@ def run_full_patient_analysis(
         "recalibration_result": recal_res,
     }
 
-    consensus_score = consensus.get("consensus_confidence") or consensus.get("final_confidence")
-    if consensus_score is not None:
-        consensus_score = float(consensus_score)
+    raw_score = consensus.get("consensus_confidence")
+    if raw_score is None:
+        raw_score = consensus.get("final_confidence")
+    consensus_score = float(raw_score) if raw_score is not None else None
 
     urgency = _normalize_urgency(
         consensus.get("urgency_level") or consensus.get("recommended_urgency")
     )
     has_dissent = bool(
-        consensus.get("has_minority_dissent")
-        or consensus.get("minority_opinions")
+        consensus.get("has_minority_dissent") or consensus.get("minority_opinions")
     )
     rounds_list = (debate_tr or {}).get("rounds") if isinstance(debate_tr, dict) else None
-    rounds_count = len(rounds_list) if isinstance(rounds_list, list) and rounds_list else 1
+    rounds_count = len(rounds_list) if isinstance(rounds_list, list) else 1
 
-    # 5. Match verified doctors deterministically (best-effort)
+    # 4. Match verified doctors deterministically (best-effort)
     doc_recs: List[Dict[str, Any]] = []
     rec_specialty: Optional[str] = None
+    emergency_warning: Optional[str] = None
     try:
         rec_result = recommend_doctors_for_consensus(
             db=db,
@@ -247,6 +304,8 @@ def run_full_patient_analysis(
             session_urgency=urgency,
             limit=5,
         )
+        if rec_result.is_emergency and rec_result.emergency_warning:
+            emergency_warning = rec_result.emergency_warning
         if rec_result.mapping_result.matches:
             rec_specialty = rec_result.mapping_result.matches[0].specialty_display
         for ranked in rec_result.ranked_doctors:
@@ -270,6 +329,7 @@ def run_full_patient_analysis(
         logger.warning("Doctor recommendation step skipped for session=%s: %s", session_row.id, exc)
 
     now = datetime.now(timezone.utc)
+    raw_outputs = final_state.get("agent_outputs") or []
     source_hash = compute_source_hash(
         agent_outputs=[o for o in raw_outputs if isinstance(o, dict)],
         contradiction_result=contradiction_res,
@@ -278,38 +338,101 @@ def run_full_patient_analysis(
         consensus_resolution=consensus,
     )
 
-    updated = session_repo.update_results(
+    # 5. Atomic transaction persisting AgentOutputs + completed AnalysisSession
+    try:
+        for out in raw_outputs:
+            if not isinstance(out, dict):
+                continue
+            raw_findings = out.get("findings")
+            findings_text = (
+                raw_findings
+                if isinstance(raw_findings, str)
+                else json.dumps(raw_findings if raw_findings is not None else {})
+            )
+            db.add(
+                AgentOutput(
+                    analysis_session_id=session_row.id,
+                    agent_role=str(out.get("agent_role") or "specialist"),
+                    findings=findings_text,
+                    confidence=float(
+                        out.get("confidence") if out.get("confidence") is not None else 50.0
+                    ),
+                    reasoning_chain=list(out.get("reasoning_chain") or []),
+                    evidence=list(out.get("evidence") or []),
+                    challenges=list(out.get("challenges") or []),
+                )
+            )
+
+        session_row.status = "completed"
+        session_row.current_phase = "completed"
+        session_row.progress_percent = 100
+        session_row.urgency_level = urgency
+        session_row.consensus_score = consensus_score
+        session_row.debate_rounds_count = rounds_count
+        session_row.has_minority_dissent = has_dissent
+        session_row.consensus_verdict = consensus
+        session_row.debate_summary = debate_summary
+        session_row.disease_trajectory = (
+            disease_trajectory if isinstance(disease_trajectory, dict) else None
+        )
+        session_row.counterfactuals = (
+            counterfactuals if isinstance(counterfactuals, list) else None
+        )
+        session_row.reasoning_graph = (
+            reasoning_graph if isinstance(reasoning_graph, dict) else None
+        )
+        session_row.reasoning_graph_version = REASONING_GRAPH_SCHEMA_VERSION
+        session_row.reasoning_graph_source_hash = source_hash
+        session_row.reasoning_graph_updated_at = now
+        session_row.recommended_specialty = rec_specialty
+        session_row.doctor_recommendations = doc_recs
+        session_row.completed_at = now
+
+        db.commit()
+        db.refresh(session_row)
+    except Exception as exc:
+        db.rollback()
+        session_repo.update_status(
+            session_id=session_row.id,
+            status="failed",
+            current_phase="persistence_error",
+            progress_percent=100,
+            error_message=f"Database persistence failed: {exc}",
+        )
+        _sync_redis_state(
+            store,
+            session_row.id,
+            user.id,
+            status="failed",
+            current_phase="persistence_error",
+            progress_percent=100,
+            extra={"error_message": str(exc)},
+        )
+        raise
+
+    _sync_redis_state(
+        store,
         session_row.id,
+        user.id,
         status="completed",
         current_phase="completed",
         progress_percent=100,
-        urgency_level=urgency,
-        consensus_score=consensus_score,
-        debate_rounds_count=rounds_count,
-        has_minority_dissent=has_dissent,
-        consensus_verdict=consensus,
-        debate_summary=debate_summary,
-        disease_trajectory=disease_trajectory if isinstance(disease_trajectory, dict) else None,
-        counterfactuals=counterfactuals if isinstance(counterfactuals, list) else None,
-        reasoning_graph=reasoning_graph if isinstance(reasoning_graph, dict) else None,
-        reasoning_graph_version=REASONING_GRAPH_SCHEMA_VERSION,
-        reasoning_graph_source_hash=source_hash,
-        reasoning_graph_updated_at=now,
-        recommended_specialty=rec_specialty,
-        doctor_recommendations=doc_recs,
-        completed_at=now,
+        extra={"consensus_reached": bool(consensus)},
     )
-    db.refresh(updated or session_row)
-    return _serialize_session(updated or session_row, patient_assessment=patient_assessment)
+
+    return _serialize_session(
+        session_row,
+        patient_assessment=patient_assessment,
+        emergency_warning=emergency_warning,
+    )
 
 
 def get_latest_patient_analysis(user: User, db: Session) -> Optional[AnalysisRunResponse]:
-    """Return the latest completed (or latest) AnalysisSession for the authenticated user."""
-    sessions = AnalysisSessionRepository(db).list_by_user_id(user.id, limit=10)
+    """Return the chronologically latest AnalysisSession for the authenticated user."""
+    sessions = AnalysisSessionRepository(db).list_by_user_id(user.id, limit=1)
     if not sessions:
         return None
-    target = next((s for s in sessions if s.status == "completed"), sessions[0])
-    return _serialize_session(target)
+    return _serialize_session(sessions[0])
 
 
 def list_patient_analysis_history(
