@@ -124,6 +124,9 @@ class PatientProfile(Base):
     smoking_status = Column(String(30), nullable=True)  # "never", "former", "current_smoker"
     activity_level = Column(String(30), nullable=True)  # "sedentary", "low", "moderate", "high"
     blood_group = Column(String(10), nullable=True)
+    sleep_hours = Column(Float, nullable=True)
+    daily_fruit_veg_intake = Column(Boolean, nullable=True)
+    stress_level = Column(String(20), nullable=True)  # "low", "moderate", "high"
     created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
     updated_at = Column(
         DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False

@@ -16,6 +16,9 @@ class PatientProfileBase(BaseModel):
     smoking_status: Optional[str] = Field(None, pattern="^(never|former|current_smoker)$")
     activity_level: Optional[str] = Field(None, pattern="^(sedentary|low|moderate|high)$")
     blood_group: Optional[str] = Field(None, pattern="^(A|B|AB|O)[+-]$")
+    sleep_hours: Optional[float] = Field(None, ge=0.0, le=24.0)
+    daily_fruit_veg_intake: Optional[bool] = None
+    stress_level: Optional[str] = Field(None, pattern="^(low|moderate|high)$")
 
 
 class PatientProfileCreate(PatientProfileBase):

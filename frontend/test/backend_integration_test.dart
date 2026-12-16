@@ -121,42 +121,37 @@ void main() {
         if (req.url.path == '/api/v1/laboratory/') {
           return http.Response(jsonEncode(<String, dynamic>{'id': 'lab-1'}), 201);
         }
-        if (req.url.path == '/api/v1/predictions/patient/me') {
+        if (req.url.path == '/api/v1/analysis/run') {
           return http.Response(
             jsonEncode(<String, dynamic>{
-              'user_id': 'u-1',
-              'patient_age': 45,
-              'patient_gender': 'male',
-              'cardiovascular': <String, dynamic>{'risk_percentage': 31.4},
-              'diabetes': <String, dynamic>{'risk_percentage': 18.2},
-              'clinical_summary': 'Elevated cardiometabolic profile.',
-            }),
-            200,
-          );
-        }
-        if (req.url.path == '/api/v1/trajectory/forecast') {
-          return http.Response(
-            jsonEncode(<String, dynamic>{
-              'forecast_id': 'fc-1',
-              'overall_direction': 'stable',
-            }),
-            200,
-          );
-        }
-        if (req.url.path == '/api/v1/doctors/recommendations') {
-          return http.Response(
-            jsonEncode(<String, dynamic>{
-              'recommendations': <Map<String, dynamic>>[
+              'session_id': 'sess-run-1',
+              'status': 'completed',
+              'urgency_level': 'urgent',
+              'consensus_score': 78.5,
+              'patient_assessment': <String, dynamic>{
+                'user_id': 'u-1',
+                'patient_age': 45,
+                'patient_gender': 'male',
+                'cardiovascular': <String, dynamic>{'risk_percentage': 31.4},
+                'diabetes': <String, dynamic>{'risk_percentage': 18.2},
+                'clinical_summary': 'Elevated cardiometabolic profile.',
+              },
+              'consensus_verdict': <String, dynamic>{
+                'primary_condition': 'Elevated Cardiovascular Risk',
+              },
+              'disease_trajectory': <String, dynamic>{
+                'forecast_id': 'fc-1',
+                'overall_direction': 'stable',
+              },
+              'doctor_recommendations': <Map<String, dynamic>>[
                 <String, dynamic>{
                   'distance_km': 2.3,
-                  'doctor': <String, dynamic>{
-                    'name': 'Dr. Tariq Mahmood',
-                    'specialty': 'Cardiologist',
-                    'hospital_clinic': 'Heart Care Clinic',
-                    'experience_years': 14,
-                    'available_days': <String>['Mon', 'Wed'],
-                    'is_available': true,
-                  },
+                  'name': 'Dr. Tariq Mahmood',
+                  'specialty': 'Cardiologist',
+                  'hospital_clinic': 'Heart Care Clinic',
+                  'experience_years': 14,
+                  'available_days': <String>['Mon', 'Wed'],
+                  'is_available': true,
                 },
               ],
             }),
@@ -187,9 +182,7 @@ void main() {
         'PUT /api/v1/medical-history/',
         'POST /api/v1/symptoms/',
         'POST /api/v1/laboratory/',
-        'POST /api/v1/predictions/patient/me',
-        'POST /api/v1/trajectory/forecast',
-        'GET /api/v1/doctors/recommendations',
+        'POST /api/v1/analysis/run',
       ]));
 
       final session = container.read(assessmentSessionProvider);

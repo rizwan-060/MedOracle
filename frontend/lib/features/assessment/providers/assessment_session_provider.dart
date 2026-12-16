@@ -9,25 +9,31 @@ import '../../intake/providers/as4_labs_vitals_provider.dart';
 import '../../intake/providers/as5_review_provider.dart';
 import '../../intake/providers/clinical_status_provider.dart';
 
-/// Live backend assessment, trajectory, and doctor recommendation state.
+/// Live backend assessment, consensus, trajectory, and doctor recommendation state.
 class AssessmentSessionState {
   const AssessmentSessionState({
     this.isSubmitting = false,
     this.error,
+    this.sessionId,
     this.assessment,
+    this.analysisBundle,
     this.trajectory,
+    this.history = const <Map<String, dynamic>>[],
     this.doctors = const <Doctor>[],
     this.lastSubmittedAt,
   });
 
   final bool isSubmitting;
   final String? error;
+  final String? sessionId;
   final Map<String, dynamic>? assessment;
+  final Map<String, dynamic>? analysisBundle;
   final Map<String, dynamic>? trajectory;
+  final List<Map<String, dynamic>> history;
   final List<Doctor> doctors;
   final DateTime? lastSubmittedAt;
 
-  bool get hasLiveAssessment => assessment != null;
+  bool get hasLiveAssessment => assessment != null || analysisBundle != null;
 
   double? get cardiovascularRiskPercent {
     final cardio = assessment?['cardiovascular'];
@@ -35,6 +41,8 @@ class AssessmentSessionState {
       final v = cardio['risk_percentage'];
       if (v is num) return v.toDouble();
     }
+    final score = analysisBundle?['consensus_score'];
+    if (score is num) return score.toDouble();
     return null;
   }
 
@@ -47,22 +55,39 @@ class AssessmentSessionState {
     return null;
   }
 
-  String? get clinicalSummary => assessment?['clinical_summary'] as String?;
+  String? get clinicalSummary {
+    final direct = assessment?['clinical_summary'] as String?;
+    if (direct != null && direct.isNotEmpty) return direct;
+    final verdict = analysisBundle?['consensus_verdict'];
+    if (verdict is Map<String, dynamic>) {
+      return (verdict['clinical_summary'] ?? verdict['summary']) as String?;
+    }
+    return null;
+  }
+
+  Map<String, dynamic>? get reasoningGraph =>
+      analysisBundle?['reasoning_graph'] as Map<String, dynamic>?;
 
   AssessmentSessionState copyWith({
     bool? isSubmitting,
     String? error,
     bool clearError = false,
+    String? sessionId,
     Map<String, dynamic>? assessment,
+    Map<String, dynamic>? analysisBundle,
     Map<String, dynamic>? trajectory,
+    List<Map<String, dynamic>>? history,
     List<Doctor>? doctors,
     DateTime? lastSubmittedAt,
   }) {
     return AssessmentSessionState(
       isSubmitting: isSubmitting ?? this.isSubmitting,
       error: clearError ? null : (error ?? this.error),
+      sessionId: sessionId ?? this.sessionId,
       assessment: assessment ?? this.assessment,
+      analysisBundle: analysisBundle ?? this.analysisBundle,
       trajectory: trajectory ?? this.trajectory,
+      history: history ?? this.history,
       doctors: doctors ?? this.doctors,
       lastSubmittedAt: lastSubmittedAt ?? this.lastSubmittedAt,
     );
@@ -75,14 +100,58 @@ class AssessmentSessionController extends Notifier<AssessmentSessionState> {
 
   MedOracleApiClient get _api => ref.read(medOracleApiClientProvider);
 
-  /// Persists intake data to the backend when authenticated and runs
-  /// `/api/v1/predictions/patient/me`, trajectory forecast, and doctor matching.
+  /// Hydrates the latest persisted AnalysisSession and history after login.
+  Future<void> loadLatestAndHistory() async {
+    final auth = ref.read(authControllerProvider);
+    if (!auth.isAuthenticated) return;
+
+    Map<String, dynamic>? latestBundle;
+    List<Map<String, dynamic>> historyList = state.history;
+    List<Doctor> matchedDoctors = state.doctors;
+
+    try {
+      final latestRes = await _api.getJson('/api/v1/analysis/latest');
+      if (latestRes is Map<String, dynamic>) {
+        latestBundle = latestRes;
+        if (latestRes['doctor_recommendations'] is List) {
+          matchedDoctors =
+              _parseDoctors(latestRes['doctor_recommendations'] as List);
+        }
+      }
+    } catch (_) {
+      // 404 when no sessions exist yet is non-fatal.
+    }
+
+    try {
+      final histRes = await _api.getJson('/api/v1/analysis/history');
+      if (histRes is List) {
+        historyList = histRes.whereType<Map<String, dynamic>>().toList();
+      }
+    } catch (_) {
+      // Non-fatal.
+    }
+
+    if (latestBundle != null || historyList.isNotEmpty) {
+      state = state.copyWith(
+        sessionId: latestBundle?['session_id'] as String?,
+        analysisBundle: latestBundle ?? state.analysisBundle,
+        assessment: (latestBundle?['patient_assessment'] as Map<String, dynamic>?) ??
+            state.assessment,
+        trajectory: (latestBundle?['disease_trajectory'] as Map<String, dynamic>?) ??
+            state.trajectory,
+        history: historyList,
+        doctors: matchedDoctors,
+      );
+    }
+  }
+
+  /// Persists intake data to the backend when authenticated and runs the
+  /// unified `POST /api/v1/analysis/run` pipeline.
   Future<bool> submitFullIntakeAndAssess() async {
     ref.read(as5ReviewProvider.notifier).submit();
 
     final auth = ref.read(authControllerProvider);
     if (!auth.isAuthenticated) {
-      // Unauthenticated preview mode keeps existing offline flow functional.
       state = state.copyWith(
         isSubmitting: false,
         clearError: true,
@@ -97,40 +166,28 @@ class AssessmentSessionController extends Notifier<AssessmentSessionState> {
       await _persistSymptoms();
       await _persistLabs();
 
-      final assessmentJson = await _api.postJson(
-        '/api/v1/predictions/patient/me',
+      final runRes = await _api.postJson(
+        '/api/v1/analysis/run',
+        body: const <String, dynamic>{'include_consensus': true},
       ) as Map<String, dynamic>;
 
-      Map<String, dynamic>? trajectoryJson;
-      try {
-        final trajRes = await _api.postJson(
-          '/api/v1/trajectory/forecast',
-          body: <String, dynamic>{
-            'disease_domain': 'cardiovascular',
-          },
-        );
-        if (trajRes is Map<String, dynamic>) {
-          trajectoryJson = trajRes;
-        }
-      } catch (_) {
-        // Trajectory requires longitudinal history; non-fatal on first visit.
-      }
-
+      final assessmentJson =
+          runRes['patient_assessment'] as Map<String, dynamic>?;
+      final trajectoryJson =
+          runRes['disease_trajectory'] as Map<String, dynamic>?;
       List<Doctor> matchedDoctors = state.doctors;
-      try {
-        final docRes = await _api.getJson('/api/v1/doctors/recommendations');
-        if (docRes is Map<String, dynamic> &&
-            docRes['recommendations'] is List) {
-          matchedDoctors = _parseDoctors(docRes['recommendations'] as List);
-        }
-      } catch (_) {
-        // Doctor recommendations require a completed consensus session; non-fatal.
+      if (runRes['doctor_recommendations'] is List) {
+        matchedDoctors =
+            _parseDoctors(runRes['doctor_recommendations'] as List);
       }
 
       state = AssessmentSessionState(
         isSubmitting: false,
+        sessionId: runRes['session_id'] as String?,
+        analysisBundle: runRes,
         assessment: assessmentJson,
         trajectory: trajectoryJson,
+        history: state.history,
         doctors: matchedDoctors,
         lastSubmittedAt: DateTime.now(),
       );

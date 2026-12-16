@@ -186,6 +186,15 @@ class AuthController extends Notifier<AuthState> {
     if (ob.activity == 2) activityLevel = 'moderate';
     if (ob.activity != null && ob.activity! >= 3) activityLevel = 'high';
 
+    String? stressLevel;
+    if (ob.stress == 0) stressLevel = 'low';
+    if (ob.stress == 1) stressLevel = 'moderate';
+    if (ob.stress != null && ob.stress! >= 2) stressLevel = 'high';
+
+    bool? dailyFruitVeg;
+    if (ob.produce == 0) dailyFruitVeg = true;
+    if (ob.produce != null && ob.produce! >= 1) dailyFruitVeg = false;
+
     final now = DateTime.now();
     final birthYear = now.year - ob.age;
     final dob = '$birthYear-01-01';
@@ -203,6 +212,9 @@ class AuthController extends Notifier<AuthState> {
       if (ob.bloodType != null &&
           RegExp(r'^(A|B|AB|O)[+-]$').hasMatch(ob.bloodType!))
         'blood_group': ob.bloodType,
+      'sleep_hours': ob.sleep,
+      'daily_fruit_veg_intake': ?dailyFruitVeg,
+      'stress_level': ?stressLevel,
     };
 
     try {

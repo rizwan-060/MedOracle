@@ -584,3 +584,48 @@ class ExplainabilityExportResponse(BaseModel):
     status: str = "success"
     execution_time_ms: float
     reasoning_graph: ReasoningGraphSchema
+
+
+class AnalysisRunRequest(BaseModel):
+    """Optional configuration for running an end-to-end patient analysis."""
+
+    include_consensus: bool = True
+    provider: Optional[str] = None
+
+
+class AnalysisRunResponse(BaseModel):
+    """Complete end-to-end assessment bundle persisted to AnalysisSession."""
+
+    session_id: str
+    status: str
+    urgency_level: str = "routine"
+    consensus_score: Optional[float] = None
+    has_minority_dissent: bool = False
+    patient_assessment: Optional[Dict[str, Any]] = None
+    consensus_verdict: Optional[Dict[str, Any]] = None
+    debate_summary: Optional[Dict[str, Any]] = None
+    reasoning_graph: Optional[Dict[str, Any]] = None
+    disease_trajectory: Optional[Dict[str, Any]] = None
+    counterfactuals: Optional[List[Dict[str, Any]]] = None
+    recommended_specialty: Optional[str] = None
+    doctor_recommendations: List[Dict[str, Any]] = Field(default_factory=list)
+    agent_outputs: List[Dict[str, Any]] = Field(default_factory=list)
+    created_at: datetime
+    completed_at: Optional[datetime] = None
+    disclaimer: str = (
+        "MedOracle is a clinical decision-support prototype and does NOT provide a medical diagnosis. "
+        "Consult a qualified healthcare professional."
+    )
+
+
+class AnalysisHistoryItem(BaseModel):
+    """Summary entry for a persisted patient analysis session."""
+
+    session_id: str
+    status: str
+    urgency_level: str = "routine"
+    consensus_score: Optional[float] = None
+    primary_condition: Optional[str] = None
+    recommended_specialty: Optional[str] = None
+    created_at: datetime
+    completed_at: Optional[datetime] = None

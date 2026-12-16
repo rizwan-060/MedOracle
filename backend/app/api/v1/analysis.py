@@ -3,8 +3,8 @@
 from datetime import datetime, timezone
 import logging
 import time
-from typing import Any, Dict, List
-from fastapi import APIRouter, Depends, HTTPException, status
+from typing import Any, Dict, List, Optional
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import or_, update
 from sqlalchemy.orm import Session
 
@@ -15,13 +15,80 @@ from app.database.repositories import DebateEventRepository
 from app.database.session import get_db
 from app.schemas.analysis import (
     REASONING_GRAPH_SCHEMA_VERSION,
+    AnalysisHistoryItem,
+    AnalysisRunRequest,
+    AnalysisRunResponse,
     ExplainabilityExportRequest,
     ExplainabilityExportResponse,
     ReasoningGraphSchema,
 )
+from app.services.analysis_orchestrator import (
+    get_latest_patient_analysis,
+    list_patient_analysis_history,
+    run_full_patient_analysis,
+)
 
 logger = logging.getLogger("api.analysis")
 router = APIRouter(prefix="/analysis", tags=["Analysis & Explainability"])
+
+
+@router.post(
+    "/run",
+    response_model=AnalysisRunResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Run end-to-end multi-agent assessment, consensus, and explainability pipeline",
+)
+def run_patient_analysis(
+    request: Optional[AnalysisRunRequest] = None,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> AnalysisRunResponse:
+    """Load stored patient DB records, execute ML + LangGraph consensus, and persist results."""
+    req = request or AnalysisRunRequest()
+    try:
+        return run_full_patient_analysis(
+            current_user,
+            db,
+            include_consensus=req.include_consensus,
+            provider=req.provider,
+        )
+    except Exception as exc:
+        logger.exception("End-to-end /analysis/run failed for user=%s", current_user.id)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Analysis execution failed: {exc}",
+        )
+
+
+@router.get(
+    "/latest",
+    response_model=AnalysisRunResponse,
+    summary="Retrieve the latest persisted AnalysisSession for the authenticated user",
+)
+def get_latest_analysis(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> AnalysisRunResponse:
+    result = get_latest_patient_analysis(current_user, db)
+    if result is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No analysis sessions found for user.",
+        )
+    return result
+
+
+@router.get(
+    "/history",
+    response_model=List[AnalysisHistoryItem],
+    summary="List recent persisted AnalysisSessions for the authenticated user",
+)
+def get_analysis_history(
+    limit: int = Query(20, ge=1, le=100),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> List[AnalysisHistoryItem]:
+    return list_patient_analysis_history(current_user, db, limit=limit)
 
 
 @router.post(

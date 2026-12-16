@@ -506,7 +506,7 @@ def execute_multi_agent_analysis(
             "retryable": is_retryable,
         }
 
-    consensus = final_state.get("consensus_verdict")
+    consensus = final_state.get("consensus_resolution") or final_state.get("consensus_verdict")
     reasoning_graph = final_state.get("reasoning_graph")
     warnings_list = final_state.get("safety_warnings") or []
 

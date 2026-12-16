@@ -54,6 +54,25 @@ final recentAssessmentsProvider = Provider<List<DashboardAssessment>>(
         status: DashboardAssessmentStatus.completed,
       ),
     ];
+    if (session.history.isNotEmpty) {
+      return session.history.map((item) {
+        final createdStr = item['created_at'] as String?;
+        final parsedDate =
+            createdStr != null ? DateTime.tryParse(createdStr) : null;
+        final statusStr = (item['status'] ?? 'completed').toString();
+        final status = statusStr == 'completed'
+            ? DashboardAssessmentStatus.completed
+            : DashboardAssessmentStatus.inProgress;
+        final title = (item['primary_condition'] as String?)?.isNotEmpty == true
+            ? item['primary_condition'] as String
+            : 'Multi-Model Risk Assessment';
+        return DashboardAssessment(
+          title: title,
+          date: parsedDate ?? DateTime.now(),
+          status: status,
+        );
+      }).toList();
+    }
     if (session.hasLiveAssessment && session.lastSubmittedAt != null) {
       return <DashboardAssessment>[
         DashboardAssessment(
