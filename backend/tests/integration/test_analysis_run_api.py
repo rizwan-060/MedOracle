@@ -149,8 +149,8 @@ def test_end_to_end_analysis_run_real_mock_llm_and_doctors_filter(
         Doctor(
             id="doc-synth-1",
             name="Dr. Fake Synthetic",
-            specialty="Cardiologist",
-            specialty_normalized="cardiologist",
+            specialty="Cardiology",
+            specialty_normalized="cardiology",
             hospital_clinic="Test Synth",
             city="Lahore",
             area="Gulberg",
@@ -164,8 +164,8 @@ def test_end_to_end_analysis_run_real_mock_llm_and_doctors_filter(
         Doctor(
             id="doc-real-1",
             name="Dr. Verified Cardio",
-            specialty="Cardiologist",
-            specialty_normalized="cardiologist",
+            specialty="Cardiology",
+            specialty_normalized="cardiology",
             hospital_clinic="Heart Institute",
             city="Lahore",
             area="DHA",
@@ -202,16 +202,37 @@ def test_end_to_end_analysis_run_real_mock_llm_and_doctors_filter(
     assert data["consensus_verdict"] is not None
     assert data["reasoning_graph"] is not None
     assert data["disease_trajectory"] is not None
-    assert len(data["agent_outputs"]) >= 3
+    assert len(data["agent_outputs"]) >= 4
 
-    # Synthetic doctor must NEVER appear in recommendations
+    # Synthetic doctor must NEVER appear in recommendations; unresolved consensus yields no unjustified referrals
     rec_names = {d["name"] for d in data["doctor_recommendations"]}
     assert "Dr. Fake Synthetic" not in rec_names
+    if data["consensus_verdict"].get("overall_outcome") in ("CONSENSUS_SUPPORTED", "CONSENSUS_PROVISIONAL"):
+        assert data["recommended_specialty"] is not None
+
+    # Verify verified non-synthetic cardiologist IS returned when consensus resolves to cardiovascular disease
+    cardio_graph = {
+        "agent_outputs": [],
+        "consensus_resolution": {
+            "overall_outcome": "CONSENSUS_SUPPORTED",
+            "primary_diagnoses": ["Coronary Artery Disease"],
+            "claim_resolutions": [{"final_confidence": 85.0}],
+        },
+        "reasoning_graph": {"nodes": [], "edges": [], "schema_version": "1.0.0"},
+    }
+    with patch("app.services.analysis_orchestrator.run_clinical_graph", return_value=cardio_graph):
+        cardio_res = client.post("/api/v1/analysis/run", headers=headers)
+    assert cardio_res.status_code == 200
+    cardio_data = cardio_res.json()
+    assert cardio_data["recommended_specialty"] is not None
+    cardio_names = [d["name"] for d in cardio_data["doctor_recommendations"]]
+    assert "Dr. Verified Cardio" in cardio_names
+    assert "Dr. Fake Synthetic" not in cardio_names
 
     # Verify /latest and /history pagination
     latest_res = client.get("/api/v1/analysis/latest", headers=headers)
     assert latest_res.status_code == 200
-    assert latest_res.json()["session_id"] == data["session_id"]
+    assert latest_res.json()["session_id"] == cardio_data["session_id"]
 
     hist_res = client.get("/api/v1/analysis/history?limit=1", headers=headers)
     assert hist_res.status_code == 200
@@ -236,3 +257,138 @@ def test_failed_graph_does_not_leave_session_running_and_latest_reflects_failure
     db_row = db_session.query(AnalysisSession).filter(AnalysisSession.id == latest_res.json()["session_id"]).first()
     assert db_row is not None
     assert db_row.status == "failed"
+
+
+def test_predictor_to_graph_data_flow_and_zero_false_empty_preservation(
+    client: TestClient, db_session: Session
+) -> None:
+    """Verify real RealtimePredictor outputs reach LangGraph and 0/False/[] values are preserved."""
+    headers = _register_and_auth_headers(client, "flow_zero@medoracle.ai")
+
+    assert client.put(
+        "/api/v1/patient/profile",
+        headers=headers,
+        json={
+            "date_of_birth": "1978-07-20",
+            "gender": "female",
+            "height_cm": 162.0,
+            "weight_kg": 70.0,
+            "sleep_hours": 5.5,
+            "daily_fruit_veg_intake": False,
+            "stress_level": "high",
+        },
+    ).status_code == 200
+    assert client.post(
+        "/api/v1/medical-history/",
+        headers=headers,
+        json={"chronic_conditions": ["hypertension"], "allergies": []},
+    ).status_code == 201
+    assert client.post(
+        "/api/v1/symptoms/",
+        headers=headers,
+        json={"reported_text": "Persistent fatigue and mild dizziness", "severity_self_rating": 5},
+    ).status_code == 201
+    assert client.post(
+        "/api/v1/laboratory/",
+        headers=headers,
+        json={"test_date": "2026-12-16", "biomarkers": {"systolic_bp": 138.0, "hba1c_percent": 6.1}},
+    ).status_code == 201
+
+    captured_state: Dict[str, Any] = {}
+
+    def _spy_graph(state: Dict[str, Any], include_consensus: bool = True) -> Dict[str, Any]:
+        captured_state.update(state)
+        return {
+            "agent_outputs": [
+                {
+                    "agent_role": "symptom_agent",
+                    "findings": {"summary": "Mild dizziness"},
+                    "confidence": 0.0,  # Valid zero
+                    "reasoning_chain": [],
+                    "evidence": [],
+                    "challenges": [],
+                }
+            ],
+            "consensus_resolution": {
+                "overall_outcome": "CONSENSUS_SUPPORTED",
+                "claim_resolutions": [{"final_confidence": 0.0, "minority_dissent": False}],
+                "clinical_safety_warnings": [],
+                "primary_diagnoses": ["Hypertension"],
+                "has_minority_dissent": False,
+            },
+            "debate_transcript": {"rounds": []},  # Empty -> 0 rounds
+            "reasoning_graph": {"nodes": [], "edges": [], "schema_version": "1.0.0"},
+            "disease_trajectory": None,
+            "counterfactuals": [],  # Valid empty list
+        }
+
+    with patch("app.services.analysis_orchestrator.run_clinical_graph", side_effect=_spy_graph):
+        res = client.post("/api/v1/analysis/run", headers=headers)
+
+    assert res.status_code == 200, res.text
+    # 1. Verify Predictor -> Graph state propagation
+    assert captured_state["patient_demographics"]["sleep_hours"] == 5.5
+    assert captured_state["patient_demographics"]["daily_fruit_veg_intake"] is False
+    assert captured_state["patient_demographics"]["stress_level"] == "high"
+    assert captured_state["medical_history_data"]["chronic_conditions"] == ["hypertension"]
+    assert captured_state["laboratory_data"]["hba1c_percent"] == 6.1
+    assert "cardiovascular" in captured_state["ml_predictions"]
+    assert "cardiovascular_risk_percent" in captured_state["clinical_scores"]
+
+    # 2. Verify valid 0.0 / False / [] / None preservation in DB
+    row = db_session.query(AnalysisSession).filter(AnalysisSession.id == res.json()["session_id"]).first()
+    assert row is not None
+    assert row.status == "completed"
+    assert row.consensus_score == 0.0
+    assert row.debate_rounds_count == 0
+    assert row.has_minority_dissent is False
+    assert row.counterfactuals == []
+    assert row.disease_trajectory is None
+    assert row.reasoning_graph_source_hash is not None
+    assert row.completed_at is not None
+    assert len(row.agent_outputs) == 1
+    assert row.agent_outputs[0].confidence == 0.0
+
+
+def test_redis_failure_does_not_fail_db_commit_and_celery_skips_completed(
+    client: TestClient, db_session: Session
+) -> None:
+    """PostgreSQL remains authoritative if Redis fails; Celery skips already-completed session."""
+    from unittest.mock import MagicMock
+    from app.core.redis import RedisSessionAndDebateStore
+    from app.tasks.analysis_tasks import execute_multi_agent_analysis
+
+    headers = _register_and_auth_headers(client, "redis_pg@medoracle.ai")
+    bad_redis = MagicMock(spec=RedisSessionAndDebateStore)
+    bad_redis.get_session_state.return_value = None
+    bad_redis.set_session_state.side_effect = RuntimeError("Redis unavailable")
+    bad_redis.update_session_progress.side_effect = RuntimeError("Redis unavailable")
+
+    mock_graph = {
+        "agent_outputs": [],
+        "consensus_resolution": {"primary_diagnoses": ["Low Risk"], "claim_resolutions": [{"final_confidence": 85.0}]},
+        "reasoning_graph": {"nodes": [], "edges": [], "schema_version": "1.0.0"},
+    }
+    with (
+        patch("app.services.analysis_orchestrator.RedisSessionAndDebateStore", return_value=bad_redis),
+        patch("app.services.analysis_orchestrator.run_clinical_graph", return_value=mock_graph),
+    ):
+        res = client.post("/api/v1/analysis/run", headers=headers)
+
+    assert res.status_code == 200
+    session_id = res.json()["session_id"]
+    row = db_session.query(AnalysisSession).filter(AnalysisSession.id == session_id).first()
+    assert row is not None
+    assert row.status == "completed"
+
+    # Celery task must treat this completed session idempotently without re-running graph
+    with patch("app.tasks.analysis_tasks.run_clinical_graph", side_effect=AssertionError("Must not re-run")):
+        celery_res = execute_multi_agent_analysis(
+            session_id=session_id,
+            user_id=row.user_id,
+            state_payload={},
+            session_factory=lambda: db_session,
+        )
+    assert celery_res["status"] == "completed"
+    assert celery_res["skipped_duplicate"] is True
+

@@ -207,12 +207,22 @@ def run_full_patient_analysis(
     symptoms_data: Dict[str, Any] = {}
     if latest_symptom is not None:
         symptoms_data = {
+            "symptom_report": {
+                "reported_text": latest_symptom.reported_text,
+                "severity": latest_symptom.severity_self_rating,
+                "duration_days": latest_symptom.duration_days,
+                "body_locations": latest_symptom.body_locations or [],
+                "triggers": latest_symptom.triggers or [],
+            },
             "reported_text": latest_symptom.reported_text,
+            "symptoms": latest_symptom.structured_symptoms or [],
+            "structured_symptoms": latest_symptom.structured_symptoms or [],
             "duration_days": latest_symptom.duration_days,
+            "severity": latest_symptom.severity_self_rating,
             "severity_self_rating": latest_symptom.severity_self_rating,
             "body_locations": latest_symptom.body_locations or [],
             "triggers": latest_symptom.triggers or [],
-            "structured_symptoms": latest_symptom.structured_symptoms or [],
+            "notes": latest_symptom.reported_text,
         }
 
     history_data: Dict[str, Any] = {}
@@ -230,12 +240,31 @@ def run_full_patient_analysis(
         dict(latest_lab.biomarkers) if latest_lab and latest_lab.biomarkers else {}
     )
     ml_predictions: Dict[str, Any] = patient_assessment or {}
+    clinical_scores: Dict[str, Any] = {}
+    if isinstance(patient_assessment, dict):
+        cardio = patient_assessment.get("cardiovascular")
+        diab = patient_assessment.get("diabetes")
+        if isinstance(cardio, dict):
+            if cardio.get("risk_percentage") is not None:
+                clinical_scores["cardiovascular_risk_percent"] = float(cardio["risk_percentage"])
+            elif cardio.get("probability") is not None:
+                clinical_scores["cardiovascular_risk_percent"] = round(
+                    float(cardio["probability"]) * 100.0, 2
+                )
+        if isinstance(diab, dict):
+            if diab.get("risk_percentage") is not None:
+                clinical_scores["diabetes_risk_percent"] = float(diab["risk_percentage"])
+            elif diab.get("probability") is not None:
+                clinical_scores["diabetes_risk_percent"] = round(
+                    float(diab["probability"]) * 100.0, 2
+                )
 
     initial_state = create_initial_graph_state(
         patient_demographics=demographics,
         symptoms_data=symptoms_data,
         medical_history_data=history_data,
         laboratory_data=lab_data,
+        clinical_scores=clinical_scores,
         ml_predictions=ml_predictions,
         session_id=session_row.id,
         user_id=user.id,
@@ -282,16 +311,51 @@ def run_full_patient_analysis(
     raw_score = consensus.get("consensus_confidence")
     if raw_score is None:
         raw_score = consensus.get("final_confidence")
+    if raw_score is None and isinstance(consensus.get("claim_resolutions"), list):
+        claim_confs = [
+            float(c["final_confidence"])
+            for c in consensus["claim_resolutions"]
+            if isinstance(c, dict) and c.get("final_confidence") is not None
+        ]
+        if claim_confs:
+            raw_score = round(sum(claim_confs) / len(claim_confs), 2)
     consensus_score = float(raw_score) if raw_score is not None else None
 
-    urgency = _normalize_urgency(
-        consensus.get("urgency_level") or consensus.get("recommended_urgency")
+    # Urgency: check explicit fields first, then escalate from safety warnings / critical diagnoses.
+    explicit_urgency = consensus.get("urgency_level") or consensus.get("recommended_urgency")
+    urgency = _normalize_urgency(explicit_urgency)
+    severity_rank = {"routine": 0, "moderate": 1, "urgent": 2, "emergency": 3}
+    for warn in consensus.get("clinical_safety_warnings") or []:
+        if isinstance(warn, dict):
+            mapped = _normalize_urgency(warn.get("level"))
+            if severity_rank.get(mapped, 0) > severity_rank.get(urgency, 0):
+                urgency = mapped
+    if consensus.get("safety_critical_diagnoses"):
+        if severity_rank.get("urgent", 2) > severity_rank.get(urgency, 0):
+            urgency = "urgent"
+
+    claim_resolutions = consensus.get("claim_resolutions") or []
+    claim_dissent = any(
+        isinstance(c, dict) and bool(c.get("minority_dissent") or c.get("dissenting_agents"))
+        for c in claim_resolutions
     )
     has_dissent = bool(
-        consensus.get("has_minority_dissent") or consensus.get("minority_opinions")
+        consensus.get("has_minority_dissent")
+        or consensus.get("minority_opinions")
+        or claim_dissent
+        or consensus.get("overall_outcome") in ("PARTIAL_CONSENSUS", "UNRESOLVED_CONSENSUS")
     )
+
+    audit_tr = consensus.get("audit_transcript") if isinstance(consensus.get("audit_transcript"), dict) else {}
     rounds_list = (debate_tr or {}).get("rounds") if isinstance(debate_tr, dict) else None
-    rounds_count = len(rounds_list) if isinstance(rounds_list, list) else 1
+    if audit_tr.get("total_rounds") is not None:
+        rounds_count = int(audit_tr["total_rounds"])
+    elif isinstance(debate_tr, dict) and debate_tr.get("total_rounds") is not None:
+        rounds_count = int(debate_tr["total_rounds"])
+    elif isinstance(rounds_list, list):
+        rounds_count = len(rounds_list)
+    else:
+        rounds_count = 1
 
     # 4. Match verified doctors deterministically (best-effort)
     doc_recs: List[Dict[str, Any]] = []
@@ -307,7 +371,7 @@ def run_full_patient_analysis(
         if rec_result.is_emergency and rec_result.emergency_warning:
             emergency_warning = rec_result.emergency_warning
         if rec_result.mapping_result.matches:
-            rec_specialty = rec_result.mapping_result.matches[0].specialty_display
+            rec_specialty = rec_result.mapping_result.matches[0].specialty_label
         for ranked in rec_result.ranked_doctors:
             doc = ranked.doctor
             doc_recs.append(
@@ -443,10 +507,14 @@ def list_patient_analysis_history(
     items: List[AnalysisHistoryItem] = []
     for s in sessions:
         verdict = s.consensus_verdict if isinstance(s.consensus_verdict, dict) else {}
+        primary_list = verdict.get("primary_diagnoses")
+        diff_list = verdict.get("differential_diagnoses")
         primary = (
             verdict.get("primary_condition")
             or verdict.get("primary_diagnosis")
             or verdict.get("primary_risk")
+            or (primary_list[0] if isinstance(primary_list, list) and primary_list else None)
+            or (diff_list[0] if isinstance(diff_list, list) and diff_list else None)
         )
         items.append(
             AnalysisHistoryItem(
