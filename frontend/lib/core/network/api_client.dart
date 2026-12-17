@@ -34,9 +34,9 @@ final apiBaseUrlProvider = Provider<String>((ref) => ApiConfig.baseUrl);
 /// Thin, token-aware JSON client for MedOracle's FastAPI `/api/v1` surface.
 class MedOracleApiClient {
   MedOracleApiClient({
-    required http.Client client,
+    required this._client,
     required this.baseUrl,
-  }) : _client = client;
+  });
 
   final http.Client _client;
   final String baseUrl;

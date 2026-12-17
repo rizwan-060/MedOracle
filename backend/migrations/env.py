@@ -23,7 +23,8 @@ target_metadata = Base.metadata
 
 # Override alembic.ini URL with application settings
 settings = get_settings()
-config.set_main_option("sqlalchemy.url", settings.database_url)
+# Escape '%' so Alembic's configparser does not treat URL-encoded characters as interpolation tokens
+config.set_main_option("sqlalchemy.url", settings.database_url.replace("%", "%%"))
 
 
 def run_migrations_offline() -> None:
