@@ -96,7 +96,7 @@ def test_alembic_007_upgrade_downgrade_reupgrade(tmp_path: Path, monkeypatch) ->
         cols_up = {c["name"] for c in sa.inspect(engine).get_columns("patient_profiles")}
         assert {"sleep_hours", "daily_fruit_veg_intake", "stress_level"}.issubset(cols_up)
 
-        alembic_command.downgrade(cfg, "006_doctor_directory_metadata")
+        alembic_command.downgrade(cfg, "007_sync_schema_models")
         cols_down = {c["name"] for c in sa.inspect(engine).get_columns("patient_profiles")}
         assert "sleep_hours" not in cols_down
         assert "daily_fruit_veg_intake" not in cols_down

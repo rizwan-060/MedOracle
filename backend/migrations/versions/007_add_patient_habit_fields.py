@@ -1,7 +1,7 @@
 """Add sleep_hours, daily_fruit_veg_intake, and stress_level to patient_profiles.
 
 Revision ID: 007_add_patient_habit_fields
-Revises: 006_doctor_directory_metadata
+Revises: 007_sync_schema_models
 Create Date: 2026-12-16 23:06:00
 """
 
@@ -10,7 +10,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision: str = "007_add_patient_habit_fields"
-down_revision: Union[str, None] = "006_doctor_directory_metadata"
+down_revision: Union[str, None] = "007_sync_schema_models"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
