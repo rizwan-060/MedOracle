@@ -8,6 +8,7 @@ import uuid
 from datetime import date, datetime, timezone
 from typing import Any, Dict, List, Optional
 
+from fastapi import BackgroundTasks
 from sqlalchemy.orm import Session
 
 from app.agents.explainability_agent import compute_source_hash
@@ -15,6 +16,7 @@ from app.core.redis import RedisSessionAndDebateStore
 from app.database.models import AgentOutput, AnalysisSession, User
 from app.database.repositories import (
     AnalysisSessionRepository,
+    DebateEventRepository,
     LabResultRepository,
     MedicalHistoryRepository,
     PatientProfileRepository,
@@ -27,8 +29,13 @@ from app.ml.inference.predictor import RealtimePredictor
 from app.schemas.analysis import (
     REASONING_GRAPH_SCHEMA_VERSION,
     AnalysisHistoryItem,
+    AnalysisCounterfactualResponse,
+    AnalysisDebateResponse,
     AnalysisRunResponse,
+    AnalysisStartResponse,
+    AnalysisStatusResponse,
 )
+from app.tasks.analysis_tasks import dispatch_multi_agent_analysis
 
 logger = logging.getLogger("services.analysis_orchestrator")
 
@@ -125,9 +132,9 @@ def _serialize_session(
     return AnalysisRunResponse(
         session_id=row.id,
         status=row.status,
-        urgency_level=row.urgency_level,
+        urgency_level=row.urgency_level or "routine",
         consensus_score=row.consensus_score,
-        has_minority_dissent=row.has_minority_dissent,
+        has_minority_dissent=bool(row.has_minority_dissent),
         patient_assessment=patient_assessment,
         consensus_verdict=verdict,
         debate_summary=row.debate_summary,
@@ -529,3 +536,313 @@ def list_patient_analysis_history(
             )
         )
     return items
+
+
+def _sanitize_phase(phase: Optional[str]) -> str:
+    if not phase:
+        return "queued"
+    if phase.startswith("running:"):
+        return "langgraph_orchestration"
+    if phase.startswith("retrying:"):
+        return "retrying"
+    return phase
+
+
+def start_async_patient_analysis(
+    user: User,
+    db: Session,
+    *,
+    symptom_report_id: Optional[str] = None,
+    include_latest_labs: bool = True,
+    include_medical_history: bool = True,
+    include_consensus: bool = True,
+    provider: Optional[str] = None,
+    background_tasks: Optional[BackgroundTasks] = None,
+    redis_store: Optional[RedisSessionAndDebateStore] = None,
+) -> AnalysisStartResponse:
+    """Create a pending AnalysisSession and dispatch execution via Step 15.2 dispatcher."""
+    profile = PatientProfileRepository(db).get_by_user_id(user.id)
+
+    symptom_repo = SymptomReportRepository(db)
+    if symptom_report_id is not None:
+        latest_symptom = symptom_repo.get_by_id(symptom_report_id, user_id=user.id)
+        if latest_symptom is None:
+            raise PermissionError("Symptom report not found or access denied.")
+    else:
+        latest_list = symptom_repo.list_by_user_id(user.id, limit=1)
+        latest_symptom = latest_list[0] if latest_list else None
+
+    history = (
+        MedicalHistoryRepository(db).get_latest_by_user_id(user.id)
+        if include_medical_history
+        else None
+    )
+    latest_lab = (
+        LabResultRepository(db).get_latest_by_user_id(user.id)
+        if include_latest_labs
+        else None
+    )
+
+    patient_assessment: Optional[Dict[str, Any]] = None
+    try:
+        predictor = RealtimePredictor.get_instance()
+        patient_assessment = predictor.predict_patient_assessment(user_id=user.id, db=db)
+    except Exception as exc:
+        logger.warning("RealtimePredictor baseline unavailable for user=%s: %s", user.id, exc)
+
+    session_row = AnalysisSessionRepository(db).create(
+        user_id=user.id,
+        symptom_report_id=latest_symptom.id if latest_symptom else None,
+        status="pending",
+        current_phase="queued",
+        progress_percent=0,
+    )
+
+    store = redis_store if redis_store is not None else RedisSessionAndDebateStore()
+    _sync_redis_state(
+        store,
+        session_row.id,
+        user.id,
+        status="queued",
+        current_phase="queued",
+        progress_percent=0,
+    )
+
+    demographics: Dict[str, Any] = {}
+    if profile is not None:
+        demographics = {
+            "age": _compute_age_years(profile.date_of_birth),
+            "gender": profile.gender,
+            "height_cm": profile.height_cm,
+            "weight_kg": profile.weight_kg,
+            "waist_circumference_cm": profile.waist_circumference_cm,
+            "smoking_status": profile.smoking_status,
+            "activity_level": profile.activity_level,
+            "blood_group": profile.blood_group,
+            "sleep_hours": profile.sleep_hours,
+            "daily_fruit_veg_intake": profile.daily_fruit_veg_intake,
+            "stress_level": profile.stress_level,
+        }
+
+    symptoms_data: Dict[str, Any] = {}
+    if latest_symptom is not None:
+        symptoms_data = {
+            "symptom_report": {
+                "reported_text": latest_symptom.reported_text,
+                "severity": latest_symptom.severity_self_rating,
+                "duration_days": latest_symptom.duration_days,
+                "body_locations": latest_symptom.body_locations or [],
+                "triggers": latest_symptom.triggers or [],
+            },
+            "reported_text": latest_symptom.reported_text,
+            "symptoms": latest_symptom.structured_symptoms or [],
+            "structured_symptoms": latest_symptom.structured_symptoms or [],
+            "duration_days": latest_symptom.duration_days,
+            "severity": latest_symptom.severity_self_rating,
+            "severity_self_rating": latest_symptom.severity_self_rating,
+            "body_locations": latest_symptom.body_locations or [],
+            "triggers": latest_symptom.triggers or [],
+            "notes": latest_symptom.reported_text,
+        }
+
+    history_data: Dict[str, Any] = {}
+    if history is not None:
+        history_data = {
+            "chronic_conditions": history.chronic_conditions or [],
+            "past_surgeries": history.past_surgeries or [],
+            "current_medications": history.current_medications or [],
+            "allergies": history.allergies or [],
+            "family_history": history.family_history or [],
+            "notes": history.notes,
+        }
+
+    lab_data: Dict[str, Any] = (
+        dict(latest_lab.biomarkers) if latest_lab and latest_lab.biomarkers else {}
+    )
+    ml_predictions: Dict[str, Any] = patient_assessment or {}
+    clinical_scores: Dict[str, Any] = {}
+    if isinstance(patient_assessment, dict):
+        cardio = patient_assessment.get("cardiovascular")
+        diab = patient_assessment.get("diabetes")
+        if isinstance(cardio, dict) and cardio.get("probability") is not None:
+            clinical_scores["cardiovascular_risk_percent"] = round(
+                float(cardio["probability"]) * 100.0, 2
+            )
+        if isinstance(diab, dict) and diab.get("probability") is not None:
+            clinical_scores["diabetes_risk_percent"] = round(
+                float(diab["probability"]) * 100.0, 2
+            )
+
+    initial_state = create_initial_graph_state(
+        patient_demographics=demographics,
+        symptoms_data=symptoms_data,
+        medical_history_data=history_data,
+        laboratory_data=lab_data,
+        clinical_scores=clinical_scores,
+        ml_predictions=ml_predictions,
+        session_id=session_row.id,
+        user_id=user.id,
+        provider=provider,
+    )
+
+    dispatch_res = dispatch_multi_agent_analysis(
+        session_id=session_row.id,
+        user_id=user.id,
+        state_payload=dict(initial_state),
+        include_consensus=include_consensus,
+        background_tasks=background_tasks,
+        store=store,
+    )
+
+    return AnalysisStartResponse(
+        session_id=session_row.id,
+        status=str(dispatch_res.get("status") or "queued"),
+        dispatch_mode=str(dispatch_res.get("dispatch_mode") or "fastapi_background_tasks"),
+        distributed_worker=bool(dispatch_res.get("distributed_worker", False)),
+        task_id=dispatch_res.get("task_id"),
+        created_at=session_row.created_at,
+        estimated_duration_seconds=12,
+    )
+
+
+def get_patient_analysis_status(
+    session_id: str,
+    user: User,
+    db: Session,
+    *,
+    redis_store: Optional[RedisSessionAndDebateStore] = None,
+) -> AnalysisStatusResponse:
+    """Return authoritative session status with tenant ownership enforcement."""
+    row = AnalysisSessionRepository(db).get_by_id(session_id)
+    if row is None or row.user_id != user.id:
+        raise PermissionError("Access denied or analysis session unavailable.")
+
+    status_val = row.status
+    phase_val = _sanitize_phase(row.current_phase)
+    progress_val = max(0, min(100, int(row.progress_percent or 0)))
+    error_val = row.error_message
+
+    # Only overlay Redis progress when DB is non-terminal.
+    if status_val not in ("completed", "failed"):
+        store = redis_store if redis_store is not None else RedisSessionAndDebateStore()
+        try:
+            cached = store.get_session_state(session_id, user.id)
+            if isinstance(cached, dict):
+                cached_progress = cached.get("progress_percent")
+                if (
+                    isinstance(cached_progress, int)
+                    and not isinstance(cached_progress, bool)
+                    and cached_progress >= progress_val
+                ):
+                    is_fresher = cached_progress > progress_val or (
+                        status_val == "pending" and cached.get("status") == "queued"
+                    )
+                    progress_val = max(0, min(100, cached_progress))
+                    if is_fresher:
+                        if cached.get("status") in ("queued", "running", "retrying", "debating"):
+                            status_val = str(cached["status"])
+                        if isinstance(cached.get("current_phase"), str):
+                            phase_val = _sanitize_phase(cached["current_phase"])
+        except Exception as exc:
+            logger.debug("Redis status overlay unavailable for session=%s: %s", session_id, exc)
+
+    return AnalysisStatusResponse(
+        session_id=row.id,
+        status=status_val,
+        current_phase=phase_val,
+        progress_percent=progress_val,
+        error=error_val,
+        updated_at=row.updated_at,
+    )
+
+
+def _get_owned_session(session_id: str, user: User, db: Session) -> AnalysisSession:
+    row = AnalysisSessionRepository(db).get_by_id(session_id)
+    if row is None or row.user_id != user.id:
+        raise PermissionError("Access denied or analysis session unavailable.")
+    return row
+
+
+def get_patient_analysis_result(
+    session_id: str,
+    user: User,
+    db: Session,
+) -> AnalysisRunResponse:
+    """Return full persisted analysis result for an owned AnalysisSession (Step 17.2)."""
+    row = _get_owned_session(session_id, user, db)
+    return _serialize_session(row)
+
+
+def get_patient_analysis_debate(
+    session_id: str,
+    user: User,
+    db: Session,
+    *,
+    redis_store: Optional[RedisSessionAndDebateStore] = None,
+) -> AnalysisDebateResponse:
+    """Return debate transcript, contradictions, recalibration, and events for an owned session."""
+    row = _get_owned_session(session_id, user, db)
+    ds = row.debate_summary if isinstance(row.debate_summary, dict) else {}
+
+    event_rows = DebateEventRepository(db).list_events_after(
+        session_id=row.id, after_sequence=0, limit=500
+    )
+    events: List[Dict[str, Any]] = [
+        {
+            "id": ev.id,
+            "sequence_number": ev.sequence_number,
+            "event_type": ev.event_type,
+            "agent_role": ev.agent_role,
+            "payload": ev.payload or {},
+            "created_at": ev.created_at.isoformat() if ev.created_at else None,
+        }
+        for ev in event_rows
+    ]
+
+    # Redis fallback is only appropriate for non-terminal sessions; terminal DB state is authoritative.
+    if not events and row.status not in ("completed", "failed"):
+        store = redis_store if redis_store is not None else RedisSessionAndDebateStore()
+        try:
+            cached_history = store.get_debate_history(row.id, user.id)
+            if isinstance(cached_history, dict):
+                raw_events = cached_history.get("events")
+                if isinstance(raw_events, list):
+                    events = [ev for ev in raw_events if isinstance(ev, dict)]
+            elif isinstance(cached_history, list):
+                events = [ev for ev in cached_history if isinstance(ev, dict)]
+        except Exception as exc:
+            logger.debug("Redis debate history unavailable for session=%s: %s", row.id, exc)
+
+    transcript = ds.get("debate_transcript")
+    if transcript is None and ds:
+        transcript = ds
+
+    return AnalysisDebateResponse(
+        session_id=row.id,
+        status=row.status,
+        debate_rounds_count=int(row.debate_rounds_count or 0),
+        has_minority_dissent=bool(row.has_minority_dissent),
+        transcript=transcript,
+        contradiction_result=ds.get("contradiction_result"),
+        recalibration_result=ds.get("recalibration_result"),
+        events=events,
+    )
+
+
+def get_patient_analysis_counterfactual(
+    session_id: str,
+    user: User,
+    db: Session,
+) -> AnalysisCounterfactualResponse:
+    """Return persisted counterfactual lifestyle simulations for an owned session (Step 17.2)."""
+    row = _get_owned_session(session_id, user, db)
+    scenarios = row.counterfactuals if isinstance(row.counterfactuals, list) else []
+    trajectory = row.disease_trajectory if isinstance(row.disease_trajectory, dict) else None
+
+    return AnalysisCounterfactualResponse(
+        session_id=row.id,
+        status=row.status,
+        counterfactuals=scenarios,
+        scenario_count=len(scenarios),
+        disease_trajectory=trajectory,
+    )
