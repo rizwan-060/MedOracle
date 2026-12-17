@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 import logging
 import time
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from sqlalchemy import or_, update
 from sqlalchemy.orm import Session
 
@@ -18,18 +18,69 @@ from app.schemas.analysis import (
     AnalysisHistoryItem,
     AnalysisRunRequest,
     AnalysisRunResponse,
+    AnalysisStartRequest,
+    AnalysisStartResponse,
+    AnalysisStatusResponse,
     ExplainabilityExportRequest,
     ExplainabilityExportResponse,
     ReasoningGraphSchema,
 )
 from app.services.analysis_orchestrator import (
     get_latest_patient_analysis,
+    get_patient_analysis_status,
     list_patient_analysis_history,
     run_full_patient_analysis,
+    start_async_patient_analysis,
 )
 
 logger = logging.getLogger("api.analysis")
 router = APIRouter(prefix="/analysis", tags=["Analysis & Explainability"])
+
+
+@router.post(
+    "/start",
+    response_model=AnalysisStartResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Queue asynchronous multi-agent analysis via Celery or BackgroundTasks (Step 17.1)",
+)
+def start_analysis(
+    background_tasks: BackgroundTasks,
+    request: Optional[AnalysisStartRequest] = None,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> AnalysisStartResponse:
+    """Create a queued AnalysisSession and dispatch execution asynchronously."""
+    req = request or AnalysisStartRequest()
+    try:
+        return start_async_patient_analysis(
+            current_user,
+            db,
+            symptom_report_id=req.symptom_report_id,
+            include_latest_labs=req.include_latest_labs,
+            include_medical_history=req.include_medical_history,
+            include_consensus=req.include_consensus,
+            provider=req.provider,
+            background_tasks=background_tasks,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
+
+
+@router.get(
+    "/{session_id}/status",
+    response_model=AnalysisStatusResponse,
+    summary="Poll background analysis session status and progress (Step 17.1)",
+)
+def get_analysis_status(
+    session_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> AnalysisStatusResponse:
+    """Return authoritative session status and progress for the owning user."""
+    try:
+        return get_patient_analysis_status(session_id, current_user, db)
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
 
 
 @router.post(
