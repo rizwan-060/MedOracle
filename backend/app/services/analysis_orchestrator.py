@@ -16,6 +16,7 @@ from app.core.redis import RedisSessionAndDebateStore
 from app.database.models import AgentOutput, AnalysisSession, User
 from app.database.repositories import (
     AnalysisSessionRepository,
+    DebateEventRepository,
     LabResultRepository,
     MedicalHistoryRepository,
     PatientProfileRepository,
@@ -28,6 +29,8 @@ from app.ml.inference.predictor import RealtimePredictor
 from app.schemas.analysis import (
     REASONING_GRAPH_SCHEMA_VERSION,
     AnalysisHistoryItem,
+    AnalysisCounterfactualResponse,
+    AnalysisDebateResponse,
     AnalysisRunResponse,
     AnalysisStartResponse,
     AnalysisStatusResponse,
@@ -129,9 +132,9 @@ def _serialize_session(
     return AnalysisRunResponse(
         session_id=row.id,
         status=row.status,
-        urgency_level=row.urgency_level,
+        urgency_level=row.urgency_level or "routine",
         consensus_score=row.consensus_score,
-        has_minority_dissent=row.has_minority_dissent,
+        has_minority_dissent=bool(row.has_minority_dissent),
         patient_assessment=patient_assessment,
         consensus_verdict=verdict,
         debate_summary=row.debate_summary,
@@ -750,4 +753,96 @@ def get_patient_analysis_status(
         progress_percent=progress_val,
         error=error_val,
         updated_at=row.updated_at,
+    )
+
+
+def _get_owned_session(session_id: str, user: User, db: Session) -> AnalysisSession:
+    row = AnalysisSessionRepository(db).get_by_id(session_id)
+    if row is None or row.user_id != user.id:
+        raise PermissionError("Access denied or analysis session unavailable.")
+    return row
+
+
+def get_patient_analysis_result(
+    session_id: str,
+    user: User,
+    db: Session,
+) -> AnalysisRunResponse:
+    """Return full persisted analysis result for an owned AnalysisSession (Step 17.2)."""
+    row = _get_owned_session(session_id, user, db)
+    return _serialize_session(row)
+
+
+def get_patient_analysis_debate(
+    session_id: str,
+    user: User,
+    db: Session,
+    *,
+    redis_store: Optional[RedisSessionAndDebateStore] = None,
+) -> AnalysisDebateResponse:
+    """Return debate transcript, contradictions, recalibration, and events for an owned session."""
+    row = _get_owned_session(session_id, user, db)
+    ds = row.debate_summary if isinstance(row.debate_summary, dict) else {}
+
+    event_rows = DebateEventRepository(db).list_events_after(
+        session_id=row.id, after_sequence=0, limit=500
+    )
+    events: List[Dict[str, Any]] = [
+        {
+            "id": ev.id,
+            "sequence_number": ev.sequence_number,
+            "event_type": ev.event_type,
+            "agent_role": ev.agent_role,
+            "payload": ev.payload or {},
+            "created_at": ev.created_at.isoformat() if ev.created_at else None,
+        }
+        for ev in event_rows
+    ]
+
+    # Redis fallback is only appropriate for non-terminal sessions; terminal DB state is authoritative.
+    if not events and row.status not in ("completed", "failed"):
+        store = redis_store if redis_store is not None else RedisSessionAndDebateStore()
+        try:
+            cached_history = store.get_debate_history(row.id, user.id)
+            if isinstance(cached_history, dict):
+                raw_events = cached_history.get("events")
+                if isinstance(raw_events, list):
+                    events = [ev for ev in raw_events if isinstance(ev, dict)]
+            elif isinstance(cached_history, list):
+                events = [ev for ev in cached_history if isinstance(ev, dict)]
+        except Exception as exc:
+            logger.debug("Redis debate history unavailable for session=%s: %s", row.id, exc)
+
+    transcript = ds.get("debate_transcript")
+    if transcript is None and ds:
+        transcript = ds
+
+    return AnalysisDebateResponse(
+        session_id=row.id,
+        status=row.status,
+        debate_rounds_count=int(row.debate_rounds_count or 0),
+        has_minority_dissent=bool(row.has_minority_dissent),
+        transcript=transcript,
+        contradiction_result=ds.get("contradiction_result"),
+        recalibration_result=ds.get("recalibration_result"),
+        events=events,
+    )
+
+
+def get_patient_analysis_counterfactual(
+    session_id: str,
+    user: User,
+    db: Session,
+) -> AnalysisCounterfactualResponse:
+    """Return persisted counterfactual lifestyle simulations for an owned session (Step 17.2)."""
+    row = _get_owned_session(session_id, user, db)
+    scenarios = row.counterfactuals if isinstance(row.counterfactuals, list) else []
+    trajectory = row.disease_trajectory if isinstance(row.disease_trajectory, dict) else None
+
+    return AnalysisCounterfactualResponse(
+        session_id=row.id,
+        status=row.status,
+        counterfactuals=scenarios,
+        scenario_count=len(scenarios),
+        disease_trajectory=trajectory,
     )

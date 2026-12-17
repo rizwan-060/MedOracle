@@ -15,6 +15,8 @@ from app.database.repositories import DebateEventRepository
 from app.database.session import get_db
 from app.schemas.analysis import (
     REASONING_GRAPH_SCHEMA_VERSION,
+    AnalysisCounterfactualResponse,
+    AnalysisDebateResponse,
     AnalysisHistoryItem,
     AnalysisRunRequest,
     AnalysisRunResponse,
@@ -27,6 +29,9 @@ from app.schemas.analysis import (
 )
 from app.services.analysis_orchestrator import (
     get_latest_patient_analysis,
+    get_patient_analysis_counterfactual,
+    get_patient_analysis_debate,
+    get_patient_analysis_result,
     get_patient_analysis_status,
     list_patient_analysis_history,
     run_full_patient_analysis,
@@ -79,6 +84,57 @@ def get_analysis_status(
     """Return authoritative session status and progress for the owning user."""
     try:
         return get_patient_analysis_status(session_id, current_user, db)
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
+
+
+@router.get(
+    "/{session_id}/result",
+    response_model=AnalysisRunResponse,
+    summary="Retrieve complete persisted multi-agent analysis result (Step 17.2)",
+)
+def get_analysis_result(
+    session_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> AnalysisRunResponse:
+    """Return complete AnalysisSession result bundle for the owning user."""
+    try:
+        return get_patient_analysis_result(session_id, current_user, db)
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
+
+
+@router.get(
+    "/{session_id}/debate",
+    response_model=AnalysisDebateResponse,
+    summary="Retrieve turn-by-turn debate transcript and events (Step 17.2)",
+)
+def get_analysis_debate(
+    session_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> AnalysisDebateResponse:
+    """Return debate transcript, contradictions, recalibration, and debate events."""
+    try:
+        return get_patient_analysis_debate(session_id, current_user, db)
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
+
+
+@router.get(
+    "/{session_id}/counterfactual",
+    response_model=AnalysisCounterfactualResponse,
+    summary="Retrieve persisted counterfactual lifestyle simulations (Step 17.2)",
+)
+def get_analysis_counterfactual(
+    session_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> AnalysisCounterfactualResponse:
+    """Return counterfactual scenarios and baseline trajectory for the owning user."""
+    try:
+        return get_patient_analysis_counterfactual(session_id, current_user, db)
     except PermissionError as exc:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
 
