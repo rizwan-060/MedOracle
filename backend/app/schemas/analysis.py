@@ -664,3 +664,34 @@ class AnalysisStatusResponse(BaseModel):
     progress_percent: int = Field(..., ge=0, le=100)
     error: Optional[str] = None
     updated_at: Optional[datetime] = None
+
+
+class AnalysisDebateResponse(BaseModel):
+    """Turn-by-turn debate transcript and event log for an AnalysisSession (Step 17.2)."""
+
+    session_id: str
+    status: str
+    debate_rounds_count: int = 0
+    has_minority_dissent: bool = False
+    transcript: Optional[Any] = None
+    contradiction_result: Optional[Dict[str, Any]] = None
+    recalibration_result: Optional[Dict[str, Any]] = None
+    events: List[Dict[str, Any]] = Field(default_factory=list)
+    disclaimer: str = (
+        "MedOracle is a clinical decision-support prototype and does NOT provide a medical diagnosis. "
+        "Consult a qualified healthcare professional."
+    )
+
+
+class AnalysisCounterfactualResponse(BaseModel):
+    """Persisted counterfactual lifestyle simulation scenarios for an AnalysisSession (Step 17.2)."""
+
+    session_id: str
+    status: str
+    counterfactuals: List[Dict[str, Any]] = Field(default_factory=list)
+    scenario_count: int = 0
+    disease_trajectory: Optional[Dict[str, Any]] = None
+    disclaimer: str = (
+        "MedOracle counterfactual simulations are heuristic projections for decision support, "
+        "not a medical diagnosis."
+    )
