@@ -13,6 +13,7 @@ from fastapi import BackgroundTasks
 from sqlalchemy import and_, or_, update
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.redis import RedisSessionAndDebateStore
 from app.database.models import AnalysisSession
 from app.database.session import SessionLocal
@@ -650,6 +651,12 @@ def dispatch_multi_agent_analysis(
                     session_id,
                     exc,
                 )
+        else:
+            logger.warning(
+                "Celery broker unavailable (status=%s) for session=%s; falling back locally",
+                health.get("status"),
+                session_id,
+            )
 
     if background_tasks is not None:
         background_tasks.add_task(
@@ -668,6 +675,11 @@ def dispatch_multi_agent_analysis(
             "session_id": session_id,
             "status": "queued",
         }
+
+    if get_settings().app_env.lower() == "production":
+        raise RuntimeError(
+            "Inline execution fallback is disabled in production when Celery broker is unavailable."
+        )
 
     result = execute_multi_agent_analysis(
         session_id,

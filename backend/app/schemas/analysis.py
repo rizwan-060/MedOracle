@@ -631,3 +631,36 @@ class AnalysisHistoryItem(BaseModel):
     recommended_specialty: Optional[str] = None
     created_at: datetime
     completed_at: Optional[datetime] = None
+
+
+class AnalysisStartRequest(BaseModel):
+    """Request payload for asynchronous LangGraph analysis dispatch (Step 17.1)."""
+
+    symptom_report_id: Optional[str] = None
+    include_latest_labs: bool = True
+    include_medical_history: bool = True
+    include_consensus: bool = True
+    provider: Optional[str] = None
+
+
+class AnalysisStartResponse(BaseModel):
+    """202 Accepted response returned when queuing an asynchronous analysis."""
+
+    session_id: str
+    status: str = "queued"
+    dispatch_mode: str
+    distributed_worker: bool = False
+    task_id: Optional[str] = None
+    created_at: datetime
+    estimated_duration_seconds: int = 12
+
+
+class AnalysisStatusResponse(BaseModel):
+    """Polling response for tracking background analysis session progress (Step 17.1)."""
+
+    session_id: str
+    status: str
+    current_phase: str
+    progress_percent: int = Field(..., ge=0, le=100)
+    error: Optional[str] = None
+    updated_at: Optional[datetime] = None
