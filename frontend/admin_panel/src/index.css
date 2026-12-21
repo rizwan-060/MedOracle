@@ -1,0 +1,67 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 210 25% 97%;
+    --foreground: 215 28% 14%;
+    --card: 0 0% 100%;
+    --card-foreground: 215 28% 14%;
+    --primary: 173 80% 24%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 214 22% 93%;
+    --secondary-foreground: 215 28% 20%;
+    --muted: 214 22% 94%;
+    --muted-foreground: 215 14% 38%;
+    --accent: 173 40% 92%;
+    --accent-foreground: 173 80% 18%;
+    --destructive: 0 72% 46%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 152 62% 30%;
+    --success-foreground: 0 0% 100%;
+    --warning: 38 92% 42%;
+    --warning-foreground: 30 90% 10%;
+    --info: 213 80% 42%;
+    --info-foreground: 0 0% 100%;
+    --border: 214 20% 86%;
+    --input: 214 20% 80%;
+    --ring: 173 80% 30%;
+    --radius: 0.6rem;
+  }
+  .dark {
+    --background: 220 26% 9%;
+    --foreground: 210 30% 94%;
+    --card: 220 24% 12%;
+    --card-foreground: 210 30% 94%;
+    --primary: 170 70% 42%;
+    --primary-foreground: 220 30% 8%;
+    --secondary: 220 20% 18%;
+    --secondary-foreground: 210 30% 92%;
+    --muted: 220 20% 16%;
+    --muted-foreground: 215 16% 70%;
+    --accent: 173 30% 18%;
+    --accent-foreground: 170 60% 80%;
+    --destructive: 0 72% 56%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 152 55% 45%;
+    --success-foreground: 220 30% 8%;
+    --warning: 38 92% 55%;
+    --warning-foreground: 30 90% 8%;
+    --info: 213 85% 62%;
+    --info-foreground: 220 30% 8%;
+    --border: 220 18% 22%;
+    --input: 220 18% 28%;
+    --ring: 170 70% 48%;
+  }
+  * { @apply border-border; }
+  html, body, #root { height: 100%; }
+  body { @apply bg-background text-foreground antialiased; font-feature-settings: "cv02", "cv03", "cv04", "cv11"; }
+  .num { @apply font-mono tabular-nums; }
+}
+
+/* React Flow theming */
+.react-flow__attribution { display: none; }
+.react-flow { --xy-background-color: transparent; }
+.dark .react-flow__controls-button { background: hsl(var(--card)); color: hsl(var(--foreground)); border-color: hsl(var(--border)); }
+.dark .react-flow__minimap { background: hsl(var(--card)); }
