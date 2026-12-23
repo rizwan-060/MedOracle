@@ -15,13 +15,17 @@ class DashboardHeroMetricCard extends StatelessWidget {
     super.key,
     required this.result,
     this.onViewReport,
+    this.onStartAssessment,
   });
 
-  /// The risk result to display.
-  final DashboardRiskResult result;
+  /// The risk result to display, or null when no assessment exists yet.
+  final DashboardRiskResult? result;
 
   /// Invoked when the user taps "View Full Report".
   final VoidCallback? onViewReport;
+
+  /// Invoked when the user taps "Start Assessment" in empty state.
+  final VoidCallback? onStartAssessment;
 
   @override
   Widget build(BuildContext context) {
@@ -53,29 +57,60 @@ class DashboardHeroMetricCard extends StatelessWidget {
                 ),
                 child: Padding(
                   padding: const EdgeInsets.all(20),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Text(
-                        'LATEST RESULT',
-                        style: AppTextStyles.dashboardHeroEyebrow.copyWith(
-                          color: AppColors.onPlum.withValues(alpha: 0.82),
+                  child: result == null
+                      ? Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Text(
+                              'LATEST RESULT',
+                              style: AppTextStyles.dashboardHeroEyebrow.copyWith(
+                                color: AppColors.onPlum.withValues(alpha: 0.82),
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            const Text(
+                              'No assessment yet',
+                              textAlign: TextAlign.center,
+                              style: AppTextStyles.dashboardHeroTitle,
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'Complete a health check to view your live risk score and AI consensus.',
+                              textAlign: TextAlign.center,
+                              style: AppTextStyles.dashboardCardSubtitle.copyWith(
+                                color: AppColors.onPlum.withValues(alpha: 0.85),
+                              ),
+                            ),
+                            const SizedBox(height: 20),
+                            _ViewReportButton(
+                              label: 'Start Assessment',
+                              onTap: onStartAssessment ?? onViewReport,
+                            ),
+                          ],
+                        )
+                      : Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Text(
+                              'LATEST RESULT',
+                              style: AppTextStyles.dashboardHeroEyebrow.copyWith(
+                                color: AppColors.onPlum.withValues(alpha: 0.82),
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            DashboardRiskGauge(score: result!.score),
+                            const SizedBox(height: 6),
+                            Text(
+                              result!.condition,
+                              textAlign: TextAlign.center,
+                              style: AppTextStyles.dashboardHeroTitle,
+                            ),
+                            const SizedBox(height: 10),
+                            _UrgencyBadge(label: result!.urgencyLabel),
+                            const SizedBox(height: 18),
+                            _ViewReportButton(onTap: onViewReport),
+                          ],
                         ),
-                      ),
-                      const SizedBox(height: 10),
-                      DashboardRiskGauge(score: result.score),
-                      const SizedBox(height: 6),
-                      Text(
-                        result.condition,
-                        textAlign: TextAlign.center,
-                        style: AppTextStyles.dashboardHeroTitle,
-                      ),
-                      const SizedBox(height: 10),
-                      _UrgencyBadge(label: result.urgencyLabel),
-                      const SizedBox(height: 18),
-                      _ViewReportButton(onTap: onViewReport),
-                    ],
-                  ),
                 ),
               ),
             ),
@@ -132,12 +167,13 @@ class _UrgencyBadge extends StatelessWidget {
   }
 }
 
-/// "View Full Report" pill of the hero metric card.
+/// Hero CTA pill ("View Full Report" or "Start Assessment").
 class _ViewReportButton extends StatelessWidget {
-  const _ViewReportButton({this.onTap});
+  const _ViewReportButton({this.onTap, this.label = 'View Full Report'});
 
   /// Invoked when the pill is tapped.
   final VoidCallback? onTap;
+  final String label;
 
   @override
   Widget build(BuildContext context) {
@@ -179,7 +215,7 @@ class _ViewReportButton extends StatelessWidget {
               children: <Widget>[
                 Flexible(
                   child: Text(
-                    'View Full Report',
+                    label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyles.dashboardHeroAction,

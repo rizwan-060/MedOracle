@@ -33,7 +33,7 @@ class HomeDashboardScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final DashboardUser user = ref.watch(dashboardUserProvider);
-    final DashboardRiskResult result = ref.watch(latestRiskResultProvider);
+    final DashboardRiskResult? result = ref.watch(latestRiskResultProvider);
     final List<DashboardAssessment> assessments =
         ref.watch(recentAssessmentsProvider);
     final bool hasUnreadNotifications =
@@ -88,7 +88,9 @@ class HomeDashboardScreen extends ConsumerWidget {
                       ),
                       DashboardHeroMetricCard(
                         result: result,
-                        onViewReport: () => _openResults(context),
+                        onViewReport:
+                            result == null ? null : () => _openResults(context),
+                        onStartAssessment: () => _startNewAssessment(context),
                       ),
                       const SizedBox(height: 24.0),
                       const DashboardSectionHeader(title: 'Quick actions'),

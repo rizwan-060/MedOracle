@@ -4,18 +4,18 @@ import '../../../core/auth/auth_provider.dart';
 import '../../assessment/providers/assessment_session_provider.dart';
 import '../models/dashboard_models.dart';
 
-/// The signed-in user (falls back to demo profile when unauthenticated).
+/// The signed-in user (falls back to a neutral greeting when unauthenticated).
 final dashboardUserProvider = Provider<DashboardUser>((Ref ref) {
   final authUser = ref.watch(authControllerProvider).user;
   if (authUser != null && authUser.fullName.trim().isNotEmpty) {
     final firstName = authUser.fullName.trim().split(RegExp(r'\s+')).first;
     return DashboardUser(firstName: firstName);
   }
-  return const DashboardUser(firstName: 'Hafsa');
+  return const DashboardUser(firstName: 'there');
 });
 
-/// The latest risk result shown in the hero metric card.
-final latestRiskResultProvider = Provider<DashboardRiskResult>((Ref ref) {
+/// The latest risk result shown in the hero metric card, or null if none yet.
+final latestRiskResultProvider = Provider<DashboardRiskResult?>((Ref ref) {
   final session = ref.watch(assessmentSessionProvider);
   final cardioScore = session.cardiovascularRiskPercent;
   if (cardioScore != null) {
@@ -31,29 +31,13 @@ final latestRiskResultProvider = Provider<DashboardRiskResult>((Ref ref) {
       urgency: urgency,
     );
   }
-  return const DashboardRiskResult(
-    score: 24,
-    condition: 'Coronary Artery Disease Risk',
-    urgency: DashboardRiskUrgency.high,
-  );
+  return null;
 });
 
 /// Assessments the user ran recently, newest first.
 final recentAssessmentsProvider = Provider<List<DashboardAssessment>>(
   (Ref ref) {
     final session = ref.watch(assessmentSessionProvider);
-    final seeded = <DashboardAssessment>[
-      DashboardAssessment(
-        title: 'Type 2 Diabetes Check',
-        date: DateTime(2026, 10, 15),
-        status: DashboardAssessmentStatus.completed,
-      ),
-      DashboardAssessment(
-        title: 'General Wellness',
-        date: DateTime(2026, 9, 22),
-        status: DashboardAssessmentStatus.completed,
-      ),
-    ];
     if (session.history.isNotEmpty) {
       return session.history.map((item) {
         final createdStr = item['created_at'] as String?;
@@ -80,10 +64,9 @@ final recentAssessmentsProvider = Provider<List<DashboardAssessment>>(
           date: session.lastSubmittedAt!,
           status: DashboardAssessmentStatus.completed,
         ),
-        ...seeded,
       ];
     }
-    return seeded;
+    return const <DashboardAssessment>[];
   },
 );
 
