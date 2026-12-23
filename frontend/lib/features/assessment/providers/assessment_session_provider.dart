@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/auth/auth_provider.dart';
 import '../../../core/network/api_client.dart';
 import '../../../data/models/doctor_model.dart';
+import '../models/assessment_data.dart';
 import '../../intake/providers/as2b_meds_family_provider.dart';
 import '../../intake/providers/as3_symptoms_provider.dart';
 import '../../intake/providers/as4_labs_vitals_provider.dart';
@@ -56,17 +57,330 @@ class AssessmentSessionState {
   }
 
   String? get clinicalSummary {
-    final direct = assessment?['clinical_summary'] as String?;
-    if (direct != null && direct.isNotEmpty) return direct;
     final verdict = analysisBundle?['consensus_verdict'];
     if (verdict is Map<String, dynamic>) {
-      return (verdict['clinical_summary'] ?? verdict['summary']) as String?;
+      final consensusText = verdict['resolution_summary'] ??
+          verdict['clinical_summary'] ??
+          verdict['summary'];
+      if (consensusText is String && consensusText.trim().isNotEmpty) {
+        return consensusText.trim();
+      }
     }
+    final direct = assessment?['clinical_summary'] as String?;
+    if (direct != null && direct.trim().isNotEmpty) return direct.trim();
     return null;
   }
 
   Map<String, dynamic>? get reasoningGraph =>
       analysisBundle?['reasoning_graph'] as Map<String, dynamic>?;
+
+  /// Overall consensus confidence percentage (0–100) from live backend results.
+  double? get consensusConfidencePercent {
+    final score = analysisBundle?['consensus_score'];
+    if (score is num) return score.toDouble();
+    final verdict = analysisBundle?['consensus_verdict'];
+    if (verdict is Map<String, dynamic>) {
+      final vc = verdict['consensus_confidence'] ?? verdict['final_confidence'];
+      if (vc is num) return vc.toDouble();
+    }
+    return cardiovascularRiskPercent;
+  }
+
+  /// Primary condition or diagnosis title from live consensus or ML results.
+  String? get primaryConditionTitle {
+    final verdict = analysisBundle?['consensus_verdict'];
+    if (verdict is Map<String, dynamic>) {
+      final primaryList = verdict['primary_diagnoses'];
+      if (primaryList is List && primaryList.isNotEmpty) {
+        final first = primaryList.first.toString().trim();
+        if (first.isNotEmpty) return _humanizeIdentifier(first);
+      }
+      final direct = verdict['primary_condition'] ?? verdict['primary_risk_category'];
+      if (direct is String && direct.trim().isNotEmpty) {
+        return _humanizeIdentifier(direct);
+      }
+    }
+    if (cardiovascularRiskPercent != null) {
+      return 'Cardiovascular Risk Assessment';
+    }
+    return null;
+  }
+
+  /// Human-readable urgency label from backend urgency or risk score.
+  String? get urgencyDisplayLabel {
+    final rawUrgency = analysisBundle?['urgency_level']?.toString().toLowerCase();
+    if (rawUrgency != null && rawUrgency.isNotEmpty) {
+      return switch (rawUrgency) {
+        'emergency' || 'immediate' => 'Emergency',
+        'urgent' || 'high' => 'High Urgency',
+        'moderate' => 'Moderate Urgency',
+        _ => 'Low Urgency',
+      };
+    }
+    final pct = cardiovascularRiskPercent;
+    if (pct == null) return null;
+    if (pct >= 20) return 'High Urgency';
+    if (pct >= 10) return 'Moderate Urgency';
+    return 'Low Urgency';
+  }
+
+  /// Recommended specialist label from backend consensus or top matched doctor.
+  String? get recommendedSpecialty {
+    final spec = analysisBundle?['recommended_specialty'];
+    if (spec is String && spec.trim().isNotEmpty) return spec.trim();
+    if (doctors.isNotEmpty) return doctors.first.specialty;
+    return null;
+  }
+
+  /// Top reasoning input facts extracted from the backend reasoning graph.
+  List<ReasoningFact> get reasoningFacts {
+    final nodes = reasoningGraph?['nodes'];
+    if (nodes is List) {
+      final facts = <ReasoningFact>[];
+      for (final node in nodes.whereType<Map<String, dynamic>>()) {
+        final type = (node['type'] ?? '').toString();
+        if (type == 'symptom' || type == 'history' || type == 'lab' || type == 'evidence') {
+          final label = (node['label'] ?? '').toString().trim();
+          if (label.isNotEmpty && !facts.any((f) => f.label == label)) {
+            facts.add(ReasoningFact(label: label));
+          }
+        }
+        if (facts.length >= 3) break;
+      }
+      if (facts.isNotEmpty) return facts;
+    }
+    return const <ReasoningFact>[];
+  }
+
+  /// Specialist model summary chips extracted from persisted `agent_outputs`.
+  List<ReasoningModel> get reasoningModels {
+    final raw = analysisBundle?['agent_outputs'];
+    if (raw is! List || raw.isEmpty) return const <ReasoningModel>[];
+    final models = <ReasoningModel>[];
+    for (final item in raw.whereType<Map<String, dynamic>>()) {
+      final role = (item['agent_role'] ?? '').toString();
+      if (role.toLowerCase().contains('explain')) continue;
+      final conf = (item['confidence'] as num?)?.round();
+      models.add(ReasoningModel(
+        name: _shortAgentName(role),
+        confidence: conf,
+      ));
+      if (models.length >= 3) break;
+    }
+    return models;
+  }
+
+  /// Detailed specialist check cards built from live `agent_outputs`.
+  List<SpecialistCheck> get specialistChecks {
+    final raw = analysisBundle?['agent_outputs'];
+    if (raw is! List || raw.isEmpty) return const <SpecialistCheck>[];
+    final checks = <SpecialistCheck>[];
+    for (final item in raw.whereType<Map<String, dynamic>>()) {
+      final role = (item['agent_role'] ?? '').toString();
+      if (role.toLowerCase().contains('explain')) continue;
+      final conf = (item['confidence'] as num?)?.round();
+      final findings = (item['findings'] ?? '').toString().trim();
+      final reasoning = (item['reasoning_chain'] is List)
+          ? (item['reasoning_chain'] as List)
+              .map((e) => e.toString().trim())
+              .where((e) => e.isNotEmpty)
+              .take(3)
+              .toList()
+          : const <String>[];
+      final evidenceList = (item['evidence'] is List)
+          ? (item['evidence'] as List)
+              .map((e) => e.toString().trim())
+              .where((e) => e.isNotEmpty)
+              .take(4)
+              .toList()
+          : const <String>[];
+      final facts = <DetailFact>[
+        for (final ev in evidenceList) _parseDetailFact(ev),
+      ];
+      checks.add(SpecialistCheck(
+        title: _checkTitle(role),
+        badge: conf != null ? '$conf% sure' : 'Reviewed',
+        headline: findings.isNotEmpty
+            ? findings
+            : 'Reviewed your clinical inputs for this domain.',
+        tags: reasoning,
+        facts: facts,
+        grid: facts.length > 2,
+      ));
+    }
+    return checks;
+  }
+
+  /// Live debate challenge and resolution summary from `debate_summary`.
+  ({String doubtMessage, String ruledOutMessage, List<String> highlights})?
+      get debateInsight {
+    if (analysisBundle == null) return null;
+    final debate = analysisBundle?['debate_summary'];
+    String? doubt;
+    final highlights = <String>[];
+
+    if (debate is Map<String, dynamic>) {
+      final contra = debate['contradiction_result'];
+      if (contra is Map<String, dynamic> && contra['contradictions'] is List) {
+        final list = contra['contradictions'] as List;
+        if (list.isNotEmpty && list.first is Map<String, dynamic>) {
+          final first = list.first as Map<String, dynamic>;
+          doubt = (first['description'] ??
+                  first['challenge_question'] ??
+                  first['summary'])
+              ?.toString();
+        }
+      }
+      if ((doubt == null || doubt.trim().isEmpty) &&
+          debate['debate_transcript'] is Map<String, dynamic>) {
+        final tr = debate['debate_transcript'] as Map<String, dynamic>;
+        final rounds = tr['rounds'];
+        if (rounds is List && rounds.isNotEmpty && rounds.first is Map<String, dynamic>) {
+          final r0 = rounds.first as Map<String, dynamic>;
+          final challenges = r0['challenges'] ?? r0['entries'];
+          if (challenges is List &&
+              challenges.isNotEmpty &&
+              challenges.first is Map<String, dynamic>) {
+            final c0 = challenges.first as Map<String, dynamic>;
+            doubt = (c0['challenge_text'] ?? c0['message'] ?? c0['argument'])
+                ?.toString();
+          }
+        }
+      }
+    }
+
+    final rawOutputs = analysisBundle?['agent_outputs'];
+    if (rawOutputs is List) {
+      for (final item in rawOutputs.whereType<Map<String, dynamic>>()) {
+        if ((doubt == null || doubt.trim().isEmpty) &&
+            item['challenges'] is List &&
+            (item['challenges'] as List).isNotEmpty) {
+          doubt = (item['challenges'] as List).first.toString();
+        }
+        if (item['evidence'] is List) {
+          for (final ev in item['evidence'] as List) {
+            final s = ev.toString().trim();
+            if (s.isNotEmpty && highlights.length < 3 && !highlights.contains(s)) {
+              highlights.add(s);
+            }
+          }
+        }
+      }
+    }
+
+    final verdictSummary = clinicalSummary ??
+        'All specialist checks reviewed your clinical profile and aligned on the final assessment.';
+    return (
+      doubtMessage: (doubt != null && doubt.trim().isNotEmpty)
+          ? doubt.trim()
+          : 'No unresolved clinical contradictions were raised across the specialist checks.',
+      ruledOutMessage: verdictSummary,
+      highlights: highlights,
+    );
+  }
+
+  /// Current and 1-year projected risk values from `disease_trajectory`.
+  ({int? today, int? projected, String levelLabel, String direction})
+      get trajectorySummary {
+    final current = (trajectory?['current_risk_percent'] as num?)?.toDouble() ??
+        cardiovascularRiskPercent;
+    double? projected;
+    final horizons = trajectory?['horizons'];
+    if (horizons is List && horizons.isNotEmpty) {
+      final target = horizons.whereType<Map<String, dynamic>>().lastWhere(
+            (h) => h['projected_risk_percent'] is num,
+            orElse: () => const <String, dynamic>{},
+          );
+      final p = target['projected_risk_percent'];
+      if (p is num) projected = p.toDouble();
+    }
+    projected ??= current;
+    final todayInt = current?.round().clamp(0, 100);
+    final projInt = projected?.round().clamp(0, 100);
+    final level = todayInt == null
+        ? 'Unknown'
+        : (todayInt >= 20 ? 'High' : (todayInt >= 10 ? 'Moderate' : 'Low'));
+    final direction =
+        (trajectory?['overall_direction'] ?? 'stable').toString().toLowerCase();
+    return (
+      today: todayInt,
+      projected: projInt,
+      levelLabel: level,
+      direction: direction,
+    );
+  }
+
+  /// Counterfactual lifestyle reduction actions extracted from `analysisBundle`.
+  List<RiskReductionAction> get trajectoryActions {
+    final raw = analysisBundle?['counterfactuals'];
+    if (raw is! List || raw.isEmpty) return const <RiskReductionAction>[];
+    final actions = <RiskReductionAction>[];
+    for (final scenario in raw.whereType<Map<String, dynamic>>()) {
+      final comps = scenario['horizon_comparisons'];
+      final evals = scenario['interventions_evaluated'];
+      if (comps is! List || comps.isEmpty) continue;
+      final comp = comps.whereType<Map<String, dynamic>>().last;
+      final base = (comp['baseline_risk_percent'] as num?)?.toDouble();
+      final cf = (comp['counterfactual_risk_percent'] as num?)?.toDouble();
+      if (base == null || cf == null) continue;
+      final title = (evals is List &&
+              evals.isNotEmpty &&
+              evals.first is Map<String, dynamic>)
+          ? _humanizeIdentifier(
+              (evals.first as Map<String, dynamic>)['intervention_type']
+                  .toString(),
+            )
+          : 'Lifestyle Change';
+      final denom = base > 0 ? base : 100.0;
+      final affected = (cf / denom).clamp(0.0, 1.0);
+      final improvement = ((base - cf) / denom).clamp(0.0, 1.0);
+      actions.add(RiskReductionAction(
+        title: title,
+        affectedFraction: affected,
+        improvementFraction: improvement,
+        value: '${cf.round()}',
+      ));
+    }
+    return actions;
+  }
+
+  static String _humanizeIdentifier(String raw) {
+    final cleaned = raw.replaceAll('_', ' ').trim();
+    if (cleaned.isEmpty) return raw;
+    return cleaned
+        .split(RegExp(r'\s+'))
+        .map((w) => w.isEmpty ? w : '${w[0].toUpperCase()}${w.substring(1)}')
+        .join(' ');
+  }
+
+  static String _shortAgentName(String role) {
+    final lower = role.toLowerCase();
+    if (lower.contains('symptom')) return 'Symptom AI';
+    if (lower.contains('history')) return 'History AI';
+    if (lower.contains('lab')) return 'Lab AI';
+    if (lower.contains('risk')) return 'Risk AI';
+    return _humanizeIdentifier(role);
+  }
+
+  static String _checkTitle(String role) {
+    final lower = role.toLowerCase();
+    if (lower.contains('symptom')) return 'Symptom Check';
+    if (lower.contains('history')) return 'Family & History Check';
+    if (lower.contains('lab')) return 'Lab & Biomarker Check';
+    if (lower.contains('risk')) return 'Risk Ensemble Check';
+    return _humanizeIdentifier(role);
+  }
+
+  static DetailFact _parseDetailFact(String raw) {
+    final idx = raw.indexOf(':');
+    if (idx > 0 && idx < raw.length - 1) {
+      return DetailFact(
+        label: raw.substring(0, idx).trim(),
+        value: raw.substring(idx + 1).trim(),
+      );
+    }
+    return DetailFact(label: 'Finding', value: raw);
+  }
 
   AssessmentSessionState copyWith({
     bool? isSubmitting,
@@ -164,6 +478,26 @@ class AssessmentSessionController extends Notifier<AssessmentSessionState> {
         history: historyList,
         doctors: matchedDoctors,
       );
+    }
+  }
+
+  /// Fetches `/api/v1/analysis/{sessionId}/reasoning-graph` if missing in state.
+  Future<void> fetchReasoningGraphIfMissing() async {
+    final auth = ref.read(authControllerProvider);
+    final sid = state.sessionId;
+    if (!auth.isAuthenticated || sid == null || state.reasoningGraph != null) {
+      return;
+    }
+    try {
+      final graph = await _api.getJson('/api/v1/analysis/$sid/reasoning-graph');
+      if (graph is Map<String, dynamic>) {
+        final updatedBundle = Map<String, dynamic>.from(
+          state.analysisBundle ?? <String, dynamic>{},
+        )..['reasoning_graph'] = graph;
+        state = state.copyWith(analysisBundle: updatedBundle);
+      }
+    } catch (_) {
+      // Non-fatal: UI falls back to agent_outputs when graph endpoint fails.
     }
   }
 
