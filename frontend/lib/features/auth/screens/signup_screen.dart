@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/auth/auth_provider.dart';
 import '../../../core/routing/route_names.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../assessment/providers/assessment_session_provider.dart';
 import '../widgets/auth_hero_header.dart';
 import '../widgets/auth_page_shell.dart';
 import '../widgets/auth_pill_text_field.dart';
@@ -82,6 +83,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
         );
     if (!mounted) return;
     if (ok) {
+      ref.read(assessmentSessionProvider.notifier).resetSessionAndIntake();
       final syncErr = ref.read(authControllerProvider).profileSyncError;
       if (syncErr != null) {
         ScaffoldMessenger.of(context)

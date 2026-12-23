@@ -96,7 +96,28 @@ class AssessmentSessionState {
 
 class AssessmentSessionController extends Notifier<AssessmentSessionState> {
   @override
-  AssessmentSessionState build() => const AssessmentSessionState();
+  AssessmentSessionState build() {
+    ref.listen<AuthState>(authControllerProvider, (prev, next) {
+      final loggedOut = (prev?.isAuthenticated == true) && !next.isAuthenticated;
+      final switchedUser = prev?.user?.id != null &&
+          next.user?.id != null &&
+          prev!.user!.id != next.user!.id;
+      if (loggedOut || switchedUser) {
+        resetSessionAndIntake();
+      }
+    });
+    return const AssessmentSessionState();
+  }
+
+  /// Clears session results and intake form drafts so another user starts clean.
+  void resetSessionAndIntake() {
+    ref.read(clinicalStatusProvider.notifier).reset();
+    ref.read(as2bMedsFamilyProvider.notifier).reset();
+    ref.read(as3SymptomsProvider.notifier).reset();
+    ref.read(as4LabsProvider.notifier).reset();
+    ref.read(as5ReviewProvider.notifier).reset();
+    state = const AssessmentSessionState();
+  }
 
   MedOracleApiClient get _api => ref.read(medOracleApiClientProvider);
 
@@ -182,13 +203,23 @@ class AssessmentSessionController extends Notifier<AssessmentSessionState> {
             _parseDoctors(runRes['doctor_recommendations'] as List);
       }
 
+      List<Map<String, dynamic>> historyList = state.history;
+      try {
+        final histRes = await _api.getJson('/api/v1/analysis/history');
+        if (histRes is List) {
+          historyList = histRes.whereType<Map<String, dynamic>>().toList();
+        }
+      } catch (_) {
+        // Non-fatal: fall back to current list if history endpoint fails.
+      }
+
       state = AssessmentSessionState(
         isSubmitting: false,
         sessionId: runRes['session_id'] as String?,
         analysisBundle: runRes,
         assessment: assessmentJson,
         trajectory: trajectoryJson,
-        history: state.history,
+        history: historyList,
         doctors: matchedDoctors,
         lastSubmittedAt: DateTime.now(),
       );
@@ -261,10 +292,11 @@ class AssessmentSessionController extends Notifier<AssessmentSessionState> {
 
   Future<void> _persistLabs() async {
     final labs = ref.read(as4LabsProvider);
-    final biomarkers = <String, dynamic>{
-      'systolic_bp': labs.systolic.toDouble(),
-      'diastolic_bp': labs.diastolic.toDouble(),
-    };
+    final biomarkers = <String, dynamic>{};
+    if (labs.vitalsEntered) {
+      biomarkers['systolic_bp'] = labs.systolic.toDouble();
+      biomarkers['diastolic_bp'] = labs.diastolic.toDouble();
+    }
 
     final keyMap = <String, String>{
       'HbA1c': 'hba1c_percent',
@@ -281,6 +313,12 @@ class AssessmentSessionController extends Notifier<AssessmentSessionState> {
       if (apiKey != null && parsed != null) {
         biomarkers[apiKey] = parsed;
       }
+    }
+
+    if (biomarkers.isEmpty &&
+        labs.labClinic.trim().isEmpty &&
+        labs.testDate.trim().isEmpty) {
+      return;
     }
 
     final now = DateTime.now();
