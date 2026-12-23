@@ -38,15 +38,30 @@ class _SpecialistCheckStackState extends State<SpecialistCheckStack> {
   @override
   Widget build(BuildContext context) {
     final List<SpecialistCheck> checks = widget.checks;
+    if (checks.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: AppColors.cardSurface,
+          borderRadius: BorderRadius.circular(12.0),
+          border: Border.all(color: AppColors.borderSubtle),
+        ),
+        child: Text(
+          'No specialist check details were returned for this assessment.',
+          style: AppTextStyles.resultsBody,
+        ),
+      );
+    }
+    final int safeIndex = _index.clamp(0, checks.length - 1);
     final SpecialistCheck? next =
-        _index + 1 < checks.length ? checks[_index + 1] : null;
+        safeIndex + 1 < checks.length ? checks[safeIndex + 1] : null;
     final SpecialistCheck? afterNext =
-        _index + 2 < checks.length ? checks[_index + 2] : null;
+        safeIndex + 2 < checks.length ? checks[safeIndex + 2] : null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        _CheckCard(check: checks[_index]),
+        _CheckCard(check: checks[safeIndex]),
         SizedBox(
           height: 108,
           child: ClipRect(
@@ -59,7 +74,7 @@ class _SpecialistCheckStackState extends State<SpecialistCheckStack> {
                     top: 38,
                     child: _PeekSheet(
                       check: afterNext,
-                      onTap: () => _select(_index + 2),
+                      onTap: () => _select(safeIndex + 2),
                     ),
                   ),
                 if (next != null)
@@ -69,7 +84,7 @@ class _SpecialistCheckStackState extends State<SpecialistCheckStack> {
                     top: -16,
                     child: _PeekSheet(
                       check: next,
-                      onTap: () => _select(_index + 1),
+                      onTap: () => _select(safeIndex + 1),
                     ),
                   ),
               ],
@@ -79,7 +94,7 @@ class _SpecialistCheckStackState extends State<SpecialistCheckStack> {
         const SizedBox(height: 8),
         _IndicatorDots(
           count: checks.length,
-          activeIndex: _index,
+          activeIndex: safeIndex,
           onSelected: _select,
         ),
       ],

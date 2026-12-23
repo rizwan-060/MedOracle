@@ -28,6 +28,21 @@ class ReasoningMapChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (facts.isEmpty && models.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.canvasBackground,
+          borderRadius: BorderRadius.circular(12.0),
+          border: Border.all(color: AppColors.borderSubtle),
+        ),
+        child: Text(
+          'Reasoning graph details are not available for this session.',
+          style: AppTextStyles.resultsBody,
+          textAlign: TextAlign.center,
+        ),
+      );
+    }
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
         final double width = constraints.maxWidth;
