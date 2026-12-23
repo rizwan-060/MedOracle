@@ -5,9 +5,9 @@ enum As3SymptomMetric { severity, duration }
 /// Immutable state for the AS3 symptoms reference screen.
 class As3SymptomsState {
   const As3SymptomsState({
-    this.symptoms = const <String>['Headache'],
-    this.selectedLocations = const <String>['Head'],
-    this.selectedTriggers = const <String>['Stress'],
+    this.symptoms = const <String>[],
+    this.selectedLocations = const <String>[],
+    this.selectedTriggers = const <String>[],
     this.customTriggers = const <String>[],
     this.metric = As3SymptomMetric.severity,
     this.severity = 4,
@@ -180,6 +180,9 @@ class As3SymptomsController extends Notifier<As3SymptomsState> {
   void toggleNotes() => state = state.copyWith(notesOpen: !state.notesOpen);
 
   void setNotes(String value) => state = state.copyWith(notes: value);
+
+  /// Restores symptoms intake state to clean initial values.
+  void reset() => state = const As3SymptomsState();
 
   List<String> _toggle(List<String> items, String value) {
     final List<String> updated = List<String>.from(items);
