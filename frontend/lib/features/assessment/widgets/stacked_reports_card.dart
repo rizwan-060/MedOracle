@@ -11,11 +11,21 @@ class StackedReportsCard extends StatelessWidget {
   const StackedReportsCard({
     super.key,
     this.positionLabel = '1 of 2',
+    this.primaryReportName = 'Heart attack or stroke',
+    this.primaryReportRisk = 'High risk',
+    this.primaryScoreText = 'About 24 in 100',
+    this.basedOnText = 'age 54, blood pressure 146, cholesterol 242, HDL 37, smoker',
+    this.formulaName = 'Framingham 10-Year General CVD',
     this.nextReportName = 'Type 2 diabetes',
     this.nextReportRisk = 'High risk',
   });
 
   final String positionLabel;
+  final String primaryReportName;
+  final String primaryReportRisk;
+  final String primaryScoreText;
+  final String basedOnText;
+  final String formulaName;
   final String nextReportName;
   final String nextReportRisk;
 
@@ -71,6 +81,11 @@ class StackedReportsCard extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           _PaperStack(
+            primaryReportName: primaryReportName,
+            primaryReportRisk: primaryReportRisk,
+            primaryScoreText: primaryScoreText,
+            basedOnText: basedOnText,
+            formulaName: formulaName,
             nextReportName: nextReportName,
             nextReportRisk: nextReportRisk,
           ),
@@ -110,10 +125,20 @@ class _CountPill extends StatelessWidget {
 
 class _PaperStack extends StatelessWidget {
   const _PaperStack({
+    required this.primaryReportName,
+    required this.primaryReportRisk,
+    required this.primaryScoreText,
+    required this.basedOnText,
+    required this.formulaName,
     required this.nextReportName,
     required this.nextReportRisk,
   });
 
+  final String primaryReportName;
+  final String primaryReportRisk;
+  final String primaryScoreText;
+  final String basedOnText;
+  final String formulaName;
   final String nextReportName;
   final String nextReportRisk;
 
@@ -152,7 +177,13 @@ class _PaperStack extends StatelessWidget {
         ),
         Padding(
           padding: const EdgeInsets.only(bottom: 52),
-          child: const _FrontReport(),
+          child: _FrontReport(
+            reportName: primaryReportName,
+            riskLabel: primaryReportRisk,
+            scoreText: primaryScoreText,
+            basedOnText: basedOnText,
+            formulaName: formulaName,
+          ),
         ),
       ],
     );
@@ -262,7 +293,19 @@ class _PeekPaper extends StatelessWidget {
 }
 
 class _FrontReport extends StatelessWidget {
-  const _FrontReport();
+  const _FrontReport({
+    required this.reportName,
+    required this.riskLabel,
+    required this.scoreText,
+    required this.basedOnText,
+    required this.formulaName,
+  });
+
+  final String reportName;
+  final String riskLabel;
+  final String scoreText;
+  final String basedOnText;
+  final String formulaName;
 
   @override
   Widget build(BuildContext context) {
@@ -288,10 +331,10 @@ class _FrontReport extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: <Widget>[
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'Heart attack or stroke',
-                  style: TextStyle(
+                  reportName,
+                  style: const TextStyle(
                     fontSize: 17,
                     height: 24 / 17,
                     fontWeight: FontWeight.w800,
@@ -308,9 +351,9 @@ class _FrontReport extends StatelessWidget {
                   borderRadius: BorderRadius.circular(999),
                   border: Border.all(color: AppColors.amberWarning),
                 ),
-                child: const Text(
-                  'High risk',
-                  style: TextStyle(
+                child: Text(
+                  riskLabel,
+                  style: const TextStyle(
                     fontSize: 12,
                     height: 18 / 12,
                     fontWeight: FontWeight.w800,
@@ -327,9 +370,9 @@ class _FrontReport extends StatelessWidget {
             runSpacing: 4,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: <Widget>[
-              const Text(
-                'About 24 in 100',
-                style: TextStyle(
+              Text(
+                scoreText,
+                style: const TextStyle(
                   fontSize: 26,
                   height: 32 / 26,
                   fontWeight: FontWeight.w800,
@@ -358,10 +401,9 @@ class _FrontReport extends StatelessWidget {
                     color: AppColors.textPrimary,
                   ),
                 ),
-                const TextSpan(
-                  text: 'age 54, blood pressure 146, cholesterol 242, '
-                      'HDL 37, smoker',
-                  style: TextStyle(
+                TextSpan(
+                  text: basedOnText,
+                  style: const TextStyle(
                     fontSize: 13,
                     height: 19 / 13,
                     fontWeight: FontWeight.w500,
@@ -393,8 +435,8 @@ class _FrontReport extends StatelessWidget {
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: const <Widget>[
-                Text(
+              children: <Widget>[
+                const Text(
                   'Calculated from your numbers',
                   style: TextStyle(
                     fontSize: 11,
@@ -404,10 +446,10 @@ class _FrontReport extends StatelessWidget {
                     color: AppColors.primaryMaroon,
                   ),
                 ),
-                SizedBox(height: 2),
+                const SizedBox(height: 2),
                 Text(
-                  'Framingham 10-Year General CVD',
-                  style: TextStyle(
+                  formulaName,
+                  style: const TextStyle(
                     fontSize: 14,
                     height: 19 / 14,
                     fontWeight: FontWeight.w700,
