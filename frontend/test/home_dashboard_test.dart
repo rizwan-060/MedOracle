@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import 'package:medoracle/core/routing/app_router.dart';
 import 'package:medoracle/core/routing/route_names.dart';
 import 'package:medoracle/features/assessment/screens/assessment_primary_finding_screen.dart';
+import 'package:medoracle/features/dashboard/models/dashboard_models.dart';
+import 'package:medoracle/features/dashboard/providers/dashboard_providers.dart';
 import 'package:medoracle/features/dashboard/screens/home_dashboard_screen.dart';
 
 void main() {
@@ -16,11 +18,39 @@ void main() {
     addTearDown(tester.view.reset);
   }
 
-  Future<GoRouter> pumpDashboard(WidgetTester tester) async {
+  Future<GoRouter> pumpDashboard(
+    WidgetTester tester, {
+    bool withSampleResult = false,
+  }) async {
     final GoRouter router = createAppRouter();
     addTearDown(router.dispose);
     await tester.pumpWidget(
-      ProviderScope(child: MaterialApp.router(routerConfig: router)),
+      ProviderScope(
+        overrides: withSampleResult
+            ? [
+                dashboardUserProvider.overrideWithValue(
+                  const DashboardUser(firstName: 'Hafsa'),
+                ),
+                latestRiskResultProvider.overrideWithValue(
+                  const DashboardRiskResult(
+                    score: 24,
+                    condition: 'Coronary Artery Disease Risk',
+                    urgency: DashboardRiskUrgency.high,
+                  ),
+                ),
+                recentAssessmentsProvider.overrideWithValue(
+                  <DashboardAssessment>[
+                    DashboardAssessment(
+                      title: 'Type 2 Diabetes Check',
+                      date: DateTime(2026, 10, 15),
+                      status: DashboardAssessmentStatus.completed,
+                    ),
+                  ],
+                ),
+              ]
+            : const [],
+        child: MaterialApp.router(routerConfig: router),
+      ),
     );
     // Let the mock profile load finish before leaving Step 1.
     await tester.pumpAndSettle(const Duration(milliseconds: 600));
@@ -29,25 +59,22 @@ void main() {
     return router;
   }
 
-  testWidgets('dashboard renders the hub content', (WidgetTester tester) async {
+  testWidgets('dashboard renders clean empty state before any assessment',
+      (WidgetTester tester) async {
     await setPhone(tester, phone);
     await pumpDashboard(tester);
 
     expect(find.byType(HomeDashboardScreen), findsOneWidget);
-    expect(find.text('Hello, Hafsa'), findsOneWidget);
+    expect(find.text('Hello, there'), findsOneWidget);
     expect(find.text('LATEST RESULT'), findsOneWidget);
-    expect(find.text('24'), findsOneWidget);
-    expect(find.text('Coronary Artery Disease Risk'), findsOneWidget);
-    expect(find.text('High urgency'), findsOneWidget);
-    expect(find.text('View Full Report'), findsOneWidget);
+    expect(find.text('No assessment yet'), findsOneWidget);
+    expect(find.text('Start Assessment'), findsOneWidget);
     expect(find.text('Quick actions'), findsOneWidget);
     expect(find.text('Start New Assessment'), findsOneWidget);
     expect(find.text('Simulate Lifestyle'), findsOneWidget);
     expect(find.text('Find Specialists'), findsOneWidget);
     expect(find.text('Recent assessments'), findsOneWidget);
-    expect(find.text('Type 2 Diabetes Check'), findsOneWidget);
-    expect(find.text('General Wellness'), findsOneWidget);
-    expect(find.text('Completed'), findsNWidgets(2));
+    expect(find.text('No assessments yet'), findsOneWidget);
     expect(find.text('Home'), findsOneWidget);
     expect(find.text('History'), findsOneWidget);
     expect(find.text('Doctors'), findsOneWidget);
@@ -69,7 +96,7 @@ void main() {
   testWidgets('view full report routes to the main finding',
       (WidgetTester tester) async {
     await setPhone(tester, phone);
-    final GoRouter router = await pumpDashboard(tester);
+    final GoRouter router = await pumpDashboard(tester, withSampleResult: true);
 
     await tester.tap(find.text('View Full Report'));
     await tester.pumpAndSettle();
@@ -82,7 +109,12 @@ void main() {
 
   testWidgets('dashboard survives a small viewport', (WidgetTester tester) async {
     await setPhone(tester, const Size(360, 640));
-    await pumpDashboard(tester);
+    await tester.pumpWidget(
+      const ProviderScope(
+        child: MaterialApp(home: HomeDashboardScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
 
     expect(find.byType(HomeDashboardScreen), findsOneWidget);
     expect(tester.takeException(), isNull);

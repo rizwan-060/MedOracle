@@ -9,6 +9,7 @@ import 'package:medoracle/core/auth/auth_provider.dart';
 import 'package:medoracle/core/network/api_client.dart';
 import 'package:medoracle/features/assessment/providers/assessment_session_provider.dart';
 import 'package:medoracle/features/dashboard/providers/dashboard_providers.dart';
+import 'package:medoracle/features/intake/providers/as4_labs_vitals_provider.dart';
 import 'package:medoracle/features/simulation/providers/simulation_providers.dart';
 
 void main() {
@@ -81,7 +82,9 @@ void main() {
 
       container.read(authControllerProvider.notifier).logout();
       expect(container.read(authControllerProvider).isAuthenticated, isFalse);
-      expect(container.read(dashboardUserProvider).firstName, 'Hafsa');
+      expect(container.read(dashboardUserProvider).firstName, 'there');
+      expect(container.read(latestRiskResultProvider), isNull);
+      expect(container.read(recentAssessmentsProvider), isEmpty);
     });
 
     test('Full intake submission updates assessment, dashboard, and doctors',
@@ -173,6 +176,8 @@ void main() {
             password: 'Password123!',
           );
 
+      container.read(as4LabsProvider.notifier).setBloodField(0, '5.8');
+
       final ok = await container
           .read(assessmentSessionProvider.notifier)
           .submitFullIntakeAndAssess();
@@ -191,7 +196,7 @@ void main() {
       expect(session.doctors.first.name, 'Dr. Tariq Mahmood');
 
       final latestRisk = container.read(latestRiskResultProvider);
-      expect(latestRisk.score, 31);
+      expect(latestRisk?.score, 31);
       expect(container.read(recentAssessmentsProvider).first.title,
           'Multi-Model Risk Assessment');
     });

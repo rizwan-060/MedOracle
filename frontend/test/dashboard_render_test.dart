@@ -8,6 +8,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:medoracle/core/theme/app_theme.dart';
+import 'package:medoracle/features/dashboard/models/dashboard_models.dart';
+import 'package:medoracle/features/dashboard/providers/dashboard_providers.dart';
 import 'package:medoracle/features/dashboard/screens/home_dashboard_screen.dart';
 import 'package:medoracle/features/dashboard/widgets/dashboard_bottom_nav.dart';
 import 'package:medoracle/features/dashboard/widgets/dashboard_metric_cards.dart';
@@ -38,6 +40,32 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
+        overrides: [
+          dashboardUserProvider.overrideWithValue(
+            const DashboardUser(firstName: 'Hafsa'),
+          ),
+          latestRiskResultProvider.overrideWithValue(
+            const DashboardRiskResult(
+              score: 24,
+              condition: 'Coronary Artery Disease Risk',
+              urgency: DashboardRiskUrgency.high,
+            ),
+          ),
+          recentAssessmentsProvider.overrideWithValue(
+            <DashboardAssessment>[
+              DashboardAssessment(
+                title: 'Type 2 Diabetes Check',
+                date: DateTime(2026, 10, 15),
+                status: DashboardAssessmentStatus.completed,
+              ),
+              DashboardAssessment(
+                title: 'General Wellness',
+                date: DateTime(2026, 9, 22),
+                status: DashboardAssessmentStatus.completed,
+              ),
+            ],
+          ),
+        ],
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
           theme: AppTheme.light,
