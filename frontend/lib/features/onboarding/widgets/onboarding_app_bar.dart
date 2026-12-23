@@ -38,19 +38,13 @@ class OnboardingAppBar extends StatelessWidget implements PreferredSizeWidget {
             ),
           ),
           const SizedBox(width: 10),
-          const Text(
-            'MedOracle',
-            style: AppTextStyles.appBarTitle,
-          ),
+          const Text('MedOracle', style: AppTextStyles.appBarTitle),
         ],
       ),
       actions: [
         TextButton(
           onPressed: () => context.go(RouteNames.login),
-          child: const Text(
-            'Skip',
-            style: AppTextStyles.skipButton,
-          ),
+          child: const Text('Skip', style: AppTextStyles.skipButton),
         ),
         const SizedBox(width: 8),
       ],
