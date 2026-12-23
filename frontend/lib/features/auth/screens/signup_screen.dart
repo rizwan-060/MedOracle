@@ -82,6 +82,16 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
         );
     if (!mounted) return;
     if (ok) {
+      final syncErr = ref.read(authControllerProvider).profileSyncError;
+      if (syncErr != null) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text('Account created, but profile sync failed: $syncErr'),
+            ),
+          );
+      }
       context.go(RouteNames.dashboard);
     } else {
       final err = ref.read(authControllerProvider).error ??
