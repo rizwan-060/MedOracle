@@ -15,6 +15,7 @@ Defines all relational data entities:
 
 import re
 import uuid
+from typing import Optional
 from datetime import datetime, timezone
 from sqlalchemy import (
     Boolean,
