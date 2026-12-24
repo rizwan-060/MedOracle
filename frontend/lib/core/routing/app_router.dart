@@ -26,6 +26,7 @@ import '../../features/risk_calculators/risk_calculators_routes.dart';
 import '../../features/saved_scenarios/saved_scenarios_routes.dart';
 import '../../features/reasoning_debate/reasoning_debate_routes.dart';
 import '../../features/simulation/screens/simulate_lifestyle_screen.dart';
+import '../../features/trajectory_history/trajectory_history_routes.dart';
 import 'route_names.dart';
 
 /// Application router.
@@ -243,6 +244,7 @@ GoRouter createAppRouter() {
       ...riskCalculatorsRoutes,
       ...labNormalizeRoutes,
       ...reasoningDebateRoutes,
+      ...trajectoryHistoryRoutes,
     ],
   );
 }

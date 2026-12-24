@@ -627,6 +627,12 @@ class _PatientProfileScreenState extends ConsumerState<PatientProfileScreen> {
         icon: Icons.account_tree_outlined,
         route: RouteNames.reasoningDebate,
       ),
+      const _MenuEntry(
+        title: 'Trajectory History',
+        subtitle: 'Compare forecasts & add observations',
+        icon: Icons.trending_up_outlined,
+        route: RouteNames.trajectoryHistory,
+      ),
     ];
 
     return ModuleCard(
