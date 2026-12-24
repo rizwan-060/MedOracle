@@ -44,18 +44,36 @@ class DashboardRecentActivity extends StatelessWidget {
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(12.0),
-        child: Column(
-          children: <Widget>[
-            for (int index = 0; index < assessments.length; index++)
-              _AssessmentTile(
-                assessment: assessments[index],
-                showDivider: index != 0,
-                onTap: onItemTap == null
-                    ? null
-                    : () => onItemTap!(assessments[index]),
+        child: assessments.isEmpty
+            ? Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Text(
+                      'No assessments yet',
+                      style: AppTextStyles.dashboardCardTitle,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Your completed health checks will appear here.',
+                      style: AppTextStyles.dashboardCardSubtitle,
+                    ),
+                  ],
+                ),
+              )
+            : Column(
+                children: <Widget>[
+                  for (int index = 0; index < assessments.length; index++)
+                    _AssessmentTile(
+                      assessment: assessments[index],
+                      showDivider: index != 0,
+                      onTap: onItemTap == null
+                          ? null
+                          : () => onItemTap!(assessments[index]),
+                    ),
+                ],
               ),
-          ],
-        ),
       ),
     );
   }

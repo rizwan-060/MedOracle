@@ -95,7 +95,7 @@ class MainFindingCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Our AI analysis is 88.5% sure about this result',
+                          'Our AI analysis is ${confidence.toStringAsFixed(1)}% sure about this result',
                           style: AppTextStyles.lexend(
                             fontSize: 13.0,
                             fontWeight: FontWeight.w400,

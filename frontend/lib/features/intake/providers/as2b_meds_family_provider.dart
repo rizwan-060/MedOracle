@@ -5,22 +5,15 @@ enum As2bHistoryTab { family, medication }
 /// Immutable state for the AS2B medications and family-history reference screen.
 class As2bMedsFamilyState {
   const As2bMedsFamilyState({
-    this.medications = const <String>[
-      'Amlodipine (5mg, Once Daily)',
-      'Metformin (500mg, Twice Daily)',
-      'Atorvastatin (20mg, At Night)',
-    ],
-    this.family = const <String>[
-      'Father (Heart Attack, 52 yrs)',
-      'Mother (Type 2 Diabetes, 61 yrs)',
-    ],
+    this.medications = const <String>[],
+    this.family = const <String>[],
     this.medicationsExpanded = false,
     this.familyExpanded = false,
-    this.drawerOpen = true,
+    this.drawerOpen = false,
     this.activeTab = As2bHistoryTab.family,
     this.relative = 'Father',
     this.age = 52,
-    this.condition = 'Myocardial infarction',
+    this.condition = '',
     this.medicine = '',
     this.frequency = 'Once Daily',
     this.dose = 5,
@@ -127,6 +120,9 @@ class As2bMedsFamilyController extends Notifier<As2bMedsFamilyState> {
     final String record = '$name (${state.dose}mg, ${state.frequency})';
     state = state.copyWith(medications: <String>[...state.medications, record]);
   }
+
+  /// Restores medications and family history intake state to clean initial values.
+  void reset() => state = const As2bMedsFamilyState();
 }
 
 final as2bMedsFamilyProvider =

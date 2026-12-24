@@ -21,7 +21,7 @@ class OnboardingState {
     },
     this.heightFt = 5,
     this.heightIn = 9,
-    this.weight = '172',
+    this.weight = '',
     this.weightUnit = 'lb',
     this.waist = '',
     this.habitsStep = 0,
@@ -263,6 +263,11 @@ class OnboardingController extends Notifier<OnboardingState> {
   void changeSleep(double delta) {
     final double next = (state.sleep + delta).clamp(3.0, 12.0);
     state = state.copyWith(sleep: next);
+  }
+
+  /// Restores onboarding state to clean initial values.
+  void reset() {
+    state = _initialState;
   }
 }
 

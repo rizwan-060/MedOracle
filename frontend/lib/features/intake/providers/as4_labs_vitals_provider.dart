@@ -25,26 +25,27 @@ class As4BloodField {
 class As4LabsState {
   const As4LabsState({
     this.heartOpen = false,
-    this.bloodOpen = true,
+    this.bloodOpen = false,
     this.detailsOpen = false,
+    this.vitalsEntered = false,
     this.systolic = 120,
     this.diastolic = 80,
     this.bloodFields = const <As4BloodField>[
       As4BloodField(
         label: 'HbA1c',
-        value: '5.4',
+        value: '',
         unit: '%',
         reference: 'Ref: < 5.7%',
       ),
       As4BloodField(
         label: 'Total Cholesterol',
-        value: '195',
+        value: '',
         unit: 'mg/dL',
         reference: 'Ref: < 200 mg/dL',
       ),
       As4BloodField(
         label: 'HDL Cholesterol',
-        value: '52',
+        value: '',
         unit: 'mg/dL',
         reference: 'Ref: > 40 mg/dL',
       ),
@@ -75,6 +76,7 @@ class As4LabsState {
   final bool heartOpen;
   final bool bloodOpen;
   final bool detailsOpen;
+  final bool vitalsEntered;
   final int systolic;
   final int diastolic;
   final List<As4BloodField> bloodFields;
@@ -93,6 +95,7 @@ class As4LabsState {
     bool? heartOpen,
     bool? bloodOpen,
     bool? detailsOpen,
+    bool? vitalsEntered,
     int? systolic,
     int? diastolic,
     List<As4BloodField>? bloodFields,
@@ -104,6 +107,7 @@ class As4LabsState {
       heartOpen: heartOpen ?? this.heartOpen,
       bloodOpen: bloodOpen ?? this.bloodOpen,
       detailsOpen: detailsOpen ?? this.detailsOpen,
+      vitalsEntered: vitalsEntered ?? this.vitalsEntered,
       systolic: systolic ?? this.systolic,
       diastolic: diastolic ?? this.diastolic,
       bloodFields: bloodFields ?? this.bloodFields,
@@ -129,11 +133,11 @@ class As4LabsController extends Notifier<As4LabsState> {
   void changeVital({required bool systolic, required int delta}) {
     if (systolic) {
       final int next = (state.systolic + delta).clamp(70, 250);
-      state = state.copyWith(systolic: next);
+      state = state.copyWith(systolic: next, vitalsEntered: true);
       return;
     }
     final int next = (state.diastolic + delta).clamp(40, 150);
-    state = state.copyWith(diastolic: next);
+    state = state.copyWith(diastolic: next, vitalsEntered: true);
   }
 
   void setBloodField(int index, String value) {
@@ -152,6 +156,9 @@ class As4LabsController extends Notifier<As4LabsState> {
 
   void removeUploadedFile() =>
       state = state.copyWith(uploadedFileName: '');
+
+  /// Restores labs and vitals intake state to clean initial values.
+  void reset() => state = const As4LabsState();
 }
 
 final as4LabsProvider =

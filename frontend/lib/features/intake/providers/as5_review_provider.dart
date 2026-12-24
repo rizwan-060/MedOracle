@@ -35,6 +35,9 @@ class As5ReviewController extends Notifier<As5ReviewState> {
   }
 
   void submit() => state = state.copyWith(submitted: true);
+
+  /// Restores review state to clean initial values.
+  void reset() => state = const As5ReviewState();
 }
 
 final as5ReviewProvider =

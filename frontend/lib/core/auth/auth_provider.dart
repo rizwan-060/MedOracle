@@ -34,34 +34,47 @@ class AuthUser {
 class AuthState {
   const AuthState({
     this.user,
+    this.patientProfile,
     this.accessToken,
     this.refreshToken,
     this.isLoading = false,
     this.error,
+    this.profileSyncError,
   });
 
   final AuthUser? user;
+  final Map<String, dynamic>? patientProfile;
   final String? accessToken;
   final String? refreshToken;
   final bool isLoading;
   final String? error;
+  final String? profileSyncError;
 
   bool get isAuthenticated => accessToken != null && accessToken!.isNotEmpty;
 
   AuthState copyWith({
     AuthUser? user,
+    Map<String, dynamic>? patientProfile,
+    bool clearProfile = false,
     String? accessToken,
     String? refreshToken,
     bool? isLoading,
     String? error,
     bool clearError = false,
+    String? profileSyncError,
+    bool clearProfileSyncError = false,
   }) {
     return AuthState(
       user: user ?? this.user,
+      patientProfile:
+          clearProfile ? null : (patientProfile ?? this.patientProfile),
       accessToken: accessToken ?? this.accessToken,
       refreshToken: refreshToken ?? this.refreshToken,
       isLoading: isLoading ?? this.isLoading,
       error: clearError ? null : (error ?? this.error),
+      profileSyncError: clearProfileSyncError
+          ? null
+          : (profileSyncError ?? this.profileSyncError),
     );
   }
 }
@@ -99,8 +112,18 @@ class AuthController extends Notifier<AuthState> {
 
       final meJson = await _api.getJson('/api/v1/auth/me')
           as Map<String, dynamic>;
+      Map<String, dynamic>? profileJson;
+      try {
+        final rawProfile = await _api.getJson('/api/v1/patient/profile');
+        if (rawProfile is Map<String, dynamic>) {
+          profileJson = rawProfile;
+        }
+      } catch (_) {
+        // Profile fetch is best-effort so login succeeds even if profile endpoint fails.
+      }
       state = AuthState(
         user: AuthUser.fromJson(meJson),
+        patientProfile: profileJson,
         accessToken: _api.accessToken ?? access,
         refreshToken: _api.refreshToken ?? refresh,
         isLoading: false,
@@ -151,7 +174,10 @@ class AuthController extends Notifier<AuthState> {
     }
   }
 
-  Future<void> _syncOnboardingProfileIfAvailable() async {
+  /// Retries syncing onboarding profile fields for the signed-in user.
+  Future<bool> syncOnboardingProfile() => _syncOnboardingProfileIfAvailable();
+
+  Future<bool> _syncOnboardingProfileIfAvailable() async {
     final ob = ref.read(onboardingProvider);
     final heightCm = ((ob.heightFt * 12) + ob.heightIn) * 2.54;
     final parsedWeight = double.tryParse(ob.weight.trim());
@@ -218,14 +244,24 @@ class AuthController extends Notifier<AuthState> {
     };
 
     try {
-      await _api.putJson('/api/v1/patient/profile', body: payload);
-    } catch (_) {
-      // Non-fatal: onboarding sync can be retried from profile/intake.
+      final res = await _api.putJson('/api/v1/patient/profile', body: payload);
+      state = state.copyWith(
+        patientProfile: res is Map<String, dynamic> ? res : null,
+        clearProfileSyncError: true,
+      );
+      return true;
+    } on ApiException catch (e) {
+      state = state.copyWith(profileSyncError: e.message);
+      return false;
+    } catch (e) {
+      state = state.copyWith(profileSyncError: e.toString());
+      return false;
     }
   }
 
   void logout() {
     _api.clearTokens();
+    ref.read(onboardingProvider.notifier).reset();
     state = const AuthState();
   }
 }

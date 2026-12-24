@@ -120,6 +120,9 @@ class ClinicalStatusController extends Notifier<ClinicalStatusState> {
   void setNotes(String value) {
     state = state.copyWith(notes: value);
   }
+
+  /// Restores clinical status intake state to clean initial values.
+  void reset() => state = const ClinicalStatusState();
 }
 
 final clinicalStatusProvider =
