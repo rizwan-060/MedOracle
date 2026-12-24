@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -627,6 +628,19 @@ class _PatientProfileScreenState extends ConsumerState<PatientProfileScreen> {
         icon: Icons.account_tree_outlined,
         route: RouteNames.reasoningDebate,
       ),
+      const _MenuEntry(
+        title: 'Trajectory History',
+        subtitle: 'Compare forecasts & add observations',
+        icon: Icons.trending_up_outlined,
+        route: RouteNames.trajectoryHistory,
+      ),
+      if (kDebugMode)
+        const _MenuEntry(
+          title: 'Developer Tools',
+          subtitle: 'Debug only: predictions, NLP, LLM & agents',
+          icon: Icons.bug_report_outlined,
+          route: RouteNames.developerTools,
+        ),
     ];
 
     return ModuleCard(
