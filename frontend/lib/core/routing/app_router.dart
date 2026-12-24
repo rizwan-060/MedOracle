@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
@@ -27,6 +28,7 @@ import '../../features/saved_scenarios/saved_scenarios_routes.dart';
 import '../../features/reasoning_debate/reasoning_debate_routes.dart';
 import '../../features/simulation/screens/simulate_lifestyle_screen.dart';
 import '../../features/trajectory_history/trajectory_history_routes.dart';
+import '../../features/developer_tools/developer_tools_routes.dart';
 import 'route_names.dart';
 
 /// Application router.
@@ -245,6 +247,7 @@ GoRouter createAppRouter() {
       ...labNormalizeRoutes,
       ...reasoningDebateRoutes,
       ...trajectoryHistoryRoutes,
+      if (kDebugMode) ...developerToolsRoutes,
     ],
   );
 }
