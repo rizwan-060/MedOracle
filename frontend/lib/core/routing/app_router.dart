@@ -19,6 +19,7 @@ import '../../features/intake/screen/step4_labs_and_vitals.dart';
 import '../../features/intake/screen/step5_review_and_confirm.dart';
 import '../../features/intake/screen/step_2_medication_and_family_history.dart';
 import '../../features/assessment/screens/assessment_risk_trajectory_forecast_screen.dart';
+import '../../features/patient_profile/patient_profile_routes.dart';
 import '../../features/simulation/screens/simulate_lifestyle_screen.dart';
 import 'route_names.dart';
 
@@ -229,6 +230,9 @@ GoRouter createAppRouter() {
               onSaveActionPlan: () => context.go(RouteNames.dashboard),
             ),
       ),
+
+      // --- Feature modules --------------------------------------------------
+      ...patientProfileRoutes,
     ],
   );
 }

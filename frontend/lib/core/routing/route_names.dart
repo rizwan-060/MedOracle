@@ -49,4 +49,14 @@ abstract final class RouteNames {
   static const String resultsReasoning = '$resultsRoot/reasoning';
   static const String resultsCareFinder = '$resultsRoot/care-finder';
   static const String resultsSimulate = '$resultsRoot/simulate';
+
+  // --- Feature modules --------------------------------------------------------
+  static const String profile = '/profile';
+  static const String healthRecords = '/health-records';
+  static const String savedScenarios = '/saved-scenarios';
+  static const String riskCalculators = '/risk-calculators';
+  static const String labNormalize = '/lab-normalize';
+  static const String reasoningDebate = '/reasoning-debate';
+  static const String trajectoryHistory = '/trajectory-history';
+  static const String developerTools = '/developer-tools';
 }

@@ -191,7 +191,7 @@ class HomeDashboardScreen extends ConsumerWidget {
       case DashboardDestination.doctors:
         _openCareFinder(context);
       case DashboardDestination.profile:
-        _startNewAssessment(context);
+        context.push(RouteNames.profile);
     }
   }
 
