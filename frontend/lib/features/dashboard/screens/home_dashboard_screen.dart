@@ -187,7 +187,7 @@ class HomeDashboardScreen extends ConsumerWidget {
       case DashboardDestination.home:
         context.go(RouteNames.dashboard);
       case DashboardDestination.history:
-        _showUnavailable(context, 'The assessment history is not available yet.');
+        context.push(RouteNames.healthRecords);
       case DashboardDestination.doctors:
         _openCareFinder(context);
       case DashboardDestination.profile:
