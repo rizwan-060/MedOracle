@@ -525,6 +525,7 @@ class AssessmentSessionController extends Notifier<AssessmentSessionState> {
       final runRes = await _api.postJson(
         '/api/v1/analysis/run',
         body: const <String, dynamic>{'include_consensus': true},
+        timeout: const Duration(seconds: 90),
       ) as Map<String, dynamic>;
 
       final assessmentJson =

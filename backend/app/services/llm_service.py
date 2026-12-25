@@ -553,7 +553,7 @@ class GeminiLLMProvider(BaseLLMProvider):
     def __init__(
         self,
         api_key: Optional[str] = None,
-        model_name: str = "gemini-2.5-flash",
+        model_name: str = "gemini-flash-lite-latest",
         timeout: float = 30.0,
     ):
         settings = get_settings()
@@ -631,9 +631,12 @@ class GeminiLLMProvider(BaseLLMProvider):
             raise LLMProviderError(self.provider_name, "Gemini client is not configured or missing API key.")
 
         selected_model = model or self.model_name
+        schema_json = json.dumps(schema.model_json_schema(), indent=2)
         base_instruction = (
             "You are a clinical decision-support AI within the MedOracle platform. "
-            "You must return ONLY a structured JSON response matching the requested schema."
+            "You must respond ONLY with a single valid JSON object strictly complying with the following schema:\n"
+            f"{schema_json}\n"
+            "Do not output markdown codeblocks, notes, or conversational text. Return only valid raw JSON."
         )
         combined_system = f"{system_prompt}\n\n{base_instruction}" if system_prompt else base_instruction
 
@@ -641,7 +644,6 @@ class GeminiLLMProvider(BaseLLMProvider):
             system_instruction=combined_system,
             temperature=temperature,
             response_mime_type="application/json",
-            response_schema=schema,
         )
 
         t0 = time.perf_counter()

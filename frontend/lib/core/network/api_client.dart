@@ -101,6 +101,7 @@ class MedOracleApiClient {
     String path, {
     Object? body,
     bool authenticated = true,
+    Duration? timeout,
   }) async {
     final encoded = body == null ? null : jsonEncode(body);
     return _sendWithRefresh(
@@ -110,7 +111,7 @@ class MedOracleApiClient {
             headers: _headers(authenticated: authenticated),
             body: encoded,
           )
-          .timeout(ApiConfig.defaultTimeout),
+          .timeout(timeout ?? ApiConfig.defaultTimeout),
       authenticated: authenticated,
     );
   }
