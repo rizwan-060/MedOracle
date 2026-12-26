@@ -4,13 +4,15 @@ Encapsulates all database persistence operations using SQLAlchemy 2.0 select/ins
 constructs, strictly preventing raw SQL string concatenation.
 """
 
-from typing import Any, Dict, List, Optional
-from sqlalchemy import func, or_, select, update
+from datetime import datetime
+from typing import Any, Dict, List, Optional, Tuple
+from sqlalchemy import func, or_, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.cache import CacheManager
 from app.database.models import (
+    AdminAuditLog,
     AgentOutput,
     AnalysisSession,
     CounterfactualScenarioRecord,
@@ -53,15 +55,56 @@ class UserRepository:
         stmt = select(User).where(User.email == email.lower())
         return self.db.scalars(stmt).first()
 
-    def create(self, email: str, hashed_password: str, full_name: str) -> User:
+    def create(
+        self,
+        email: str,
+        hashed_password: str,
+        full_name: str,
+        *,
+        role: str = "patient",
+        is_admin: bool = False,
+        is_verified: bool = False,
+    ) -> User:
         user = User(
             email=email.lower(),
             hashed_password=hashed_password,
             full_name=full_name,
+            role=role,
+            is_admin=is_admin,
+            is_verified=is_verified,
         )
         self.db.add(user)
         self.db.commit()
         self.db.refresh(user)
+        return user
+
+    def set_admin_role(
+        self,
+        user_id: str,
+        *,
+        hashed_password: Optional[str] = None,
+        full_name: Optional[str] = None,
+        is_admin: bool = True,
+        role: str = "admin",
+        is_verified: bool = True,
+        is_active: bool = True,
+    ) -> Optional[User]:
+        """CLI-only helper to promote or update an admin account and invalidate identity cache."""
+        stmt = select(User).where(User.id == user_id)
+        user = self.db.scalars(stmt).first()
+        if user is None:
+            return None
+        user.is_admin = is_admin
+        user.role = role
+        user.is_verified = is_verified
+        user.is_active = is_active
+        if hashed_password is not None:
+            user.hashed_password = hashed_password
+        if full_name is not None:
+            user.full_name = full_name
+        self.db.commit()
+        self.db.refresh(user)
+        self.cache.delete(self.cache.build_key("db", "user", user_id))
         return user
 
 
@@ -1021,4 +1064,149 @@ class CounterfactualScenarioRepository:
         self.db.delete(rec)
         self.db.commit()
         return True
+
+
+class AdminAuditLogRepository:
+    """Append-only repository for immutable AdminAuditLog records (Step 16.1)."""
+
+    def __init__(self, db: Session):
+        self.db = db
+
+    def create(
+        self,
+        *,
+        admin_user_id: str,
+        action: str,
+        target_type: str,
+        target_id: Optional[str] = None,
+        details: Optional[Dict[str, Any]] = None,
+        outcome: str = "success",
+    ) -> AdminAuditLog:
+        entry = AdminAuditLog(
+            admin_user_id=admin_user_id,
+            action=action,
+            target_type=target_type,
+            target_id=target_id,
+            details=details or {},
+            outcome=outcome,
+        )
+        self.db.add(entry)
+        self.db.commit()
+        self.db.refresh(entry)
+        return entry
+
+    def _apply_filters(
+        self,
+        stmt: Any,
+        *,
+        action: Optional[str] = None,
+        admin_user_id: Optional[str] = None,
+        target_type: Optional[str] = None,
+        from_date: Optional[datetime] = None,
+        to_date: Optional[datetime] = None,
+    ) -> Any:
+        if action and action.strip():
+            stmt = stmt.where(AdminAuditLog.action == action.strip())
+        if admin_user_id and admin_user_id.strip():
+            stmt = stmt.where(AdminAuditLog.admin_user_id == admin_user_id.strip())
+        if target_type and target_type.strip():
+            stmt = stmt.where(AdminAuditLog.target_type == target_type.strip())
+        if from_date is not None:
+            stmt = stmt.where(AdminAuditLog.created_at >= from_date)
+        if to_date is not None:
+            stmt = stmt.where(AdminAuditLog.created_at <= to_date)
+        return stmt
+
+    def list_logs(
+        self,
+        *,
+        action: Optional[str] = None,
+        admin_user_id: Optional[str] = None,
+        target_type: Optional[str] = None,
+        from_date: Optional[datetime] = None,
+        to_date: Optional[datetime] = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> Tuple[List[AdminAuditLog], int]:
+        safe_limit = max(1, min(limit, 500))
+        safe_offset = max(0, offset)
+
+        count_stmt = self._apply_filters(
+            select(func.count(AdminAuditLog.id)),
+            action=action,
+            admin_user_id=admin_user_id,
+            target_type=target_type,
+            from_date=from_date,
+            to_date=to_date,
+        )
+        total = int(self.db.scalar(count_stmt) or 0)
+
+        data_stmt = (
+            self._apply_filters(
+                select(AdminAuditLog),
+                action=action,
+                admin_user_id=admin_user_id,
+                target_type=target_type,
+                from_date=from_date,
+                to_date=to_date,
+            )
+            .order_by(AdminAuditLog.created_at.desc(), AdminAuditLog.id.desc())
+            .offset(safe_offset)
+            .limit(safe_limit)
+        )
+        items = list(self.db.scalars(data_stmt).all())
+        return items, total
+
+    def list_recent(self, limit: int = 10) -> List[AdminAuditLog]:
+        items, _ = self.list_logs(limit=limit, offset=0)
+        return items
+
+
+class AdminOverviewRepository:
+    """Read-only database queries for the admin operational overview (Step 16.1)."""
+
+    def __init__(self, db: Session):
+        self.db = db
+
+    def ping_db(self) -> bool:
+        try:
+            self.db.execute(text("SELECT 1"))
+            return True
+        except Exception:
+            return False
+
+    def get_session_counts(self, stuck_cutoff: datetime) -> Dict[str, int]:
+        active = int(
+            self.db.scalar(
+                select(func.count(AnalysisSession.id)).where(
+                    AnalysisSession.status.in_(["pending", "running"])
+                )
+            )
+            or 0
+        )
+        stuck = int(
+            self.db.scalar(
+                select(func.count(AnalysisSession.id)).where(
+                    AnalysisSession.status == "running",
+                    AnalysisSession.updated_at < stuck_cutoff,
+                )
+            )
+            or 0
+        )
+        flagged = int(
+            self.db.scalar(
+                select(func.count(AnalysisSession.id)).where(
+                    or_(
+                        AnalysisSession.has_minority_dissent.is_(True),
+                        AnalysisSession.status == "failed",
+                    )
+                )
+            )
+            or 0
+        )
+        return {
+            "active_sessions": active,
+            "stuck_sessions": stuck,
+            "flagged_sessions": flagged,
+        }
 

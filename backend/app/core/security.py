@@ -138,6 +138,18 @@ def get_current_user(
     return user
 
 
+def require_admin(
+    current_user: User = Depends(get_current_user),
+) -> User:
+    """FastAPI dependency: Enforces administrator privileges (HTTP 403 for non-admins)."""
+    if not (bool(getattr(current_user, "is_admin", False)) or getattr(current_user, "role", "patient") == "admin"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Administrator privileges required",
+        )
+    return current_user
+
+
 def validate_patient_access(
     patient_id: Optional[str],
     current_user: User,
