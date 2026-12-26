@@ -3,7 +3,7 @@ import { api, ApiError } from "@/lib/apiClient";
 import type {
   AdminAuditLog, AdminUser, AdminUserRow, CacheHealth, CounterfactualSummary, DbHealth, Doctor, DoctorImportResult,
   ExpandOntologyRequest, FeedbackDto, FlaggedSession, FlushResult, LlmTelemetry, OntologyOverview, OverviewMetrics,
-  Paginated, ParallelOverview, RepairRequest, RepairResult, SessionAudit, Token, TrainedModelDto, TrajectoryCalibration,
+  Paginated, ParallelJobDetail, ParallelOverview, RepairRequest, RepairResult, SessionAudit, Token, TrainedModelDto, TrajectoryCalibration,
   UnmappedPhrasesResponse,
 } from "@/types";
 import type { DoctorEditForm, DoctorImportRow } from "@/lib/schemas";
@@ -49,6 +49,7 @@ export const adminApi = {
   llmTelemetry: () => api.get<LlmTelemetry>("/admin/telemetry/llm"),
   auditLogs: (q: Q) => api.get<Paginated<AdminAuditLog>>("/admin/audit-logs", q),
   workers: () => api.get<ParallelOverview>("/admin/workers"),
+  workerJob: (jobId: string) => api.get<ParallelJobDetail>(`/admin/workers/jobs/${encodeURIComponent(jobId)}`),
 };
 
 /** True when the backend has not implemented an endpoint yet (404/405/501) - UI shows a "requires backend extension" state. */

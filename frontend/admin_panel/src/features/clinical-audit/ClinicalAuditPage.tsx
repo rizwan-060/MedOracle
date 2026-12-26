@@ -41,7 +41,9 @@ function AuditInspector({ id }: { id: string }) {
         </TabsContent>
 
         <TabsContent value="agents" className="space-y-3">
-          {a.agent_outputs.map((o) => (
+          {a.agent_outputs.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No agent outputs recorded for this session.</p>
+          ) : a.agent_outputs.map((o) => (
             <Card key={o.id}><CardContent className="space-y-2 p-4 text-sm">
               <div className="flex items-center justify-between"><span className="font-semibold">{titleCase(o.agent_role)}</span><span className="num text-xs">confidence <b>{o.confidence}</b>/100 · round {o.round_number ?? "—"}</span></div>
               <p>{o.findings}</p>
@@ -52,16 +54,20 @@ function AuditInspector({ id }: { id: string }) {
         </TabsContent>
 
         <TabsContent value="debate">
-          <ol className="relative space-y-4 border-l pl-5">
-            {a.debate_events.map((e) => (
-              <li key={e.sequence_number}>
-                <span className="absolute -left-[5px] mt-1.5 size-2.5 rounded-full bg-primary" />
-                <div className="flex flex-wrap items-center gap-2 text-xs"><span className="num text-muted-foreground">#{e.sequence_number}</span><span className="font-mono">{e.event_type}</span>{e.round_number != null && <Badge variant="outline">round {e.round_number}</Badge>}<StateBadge value={e.status} /></div>
-                <p className="mt-1 text-sm">{e.summary}</p>
-                <p className="text-xs text-muted-foreground">{e.agent_role ? titleCase(e.agent_role) : "system"}{e.target_agent_role ? ` → ${titleCase(e.target_agent_role)}` : ""} · {fmtRelative(e.created_at)}</p>
-              </li>
-            ))}
-          </ol>
+          {a.debate_events.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No debate events recorded for this session.</p>
+          ) : (
+            <ol className="relative space-y-4 border-l pl-5">
+              {a.debate_events.map((e) => (
+                <li key={e.sequence_number}>
+                  <span className="absolute -left-[5px] mt-1.5 size-2.5 rounded-full bg-primary" />
+                  <div className="flex flex-wrap items-center gap-2 text-xs"><span className="num text-muted-foreground">#{e.sequence_number}</span><span className="font-mono">{e.event_type}</span>{e.round_number != null && <Badge variant="outline">round {e.round_number}</Badge>}<StateBadge value={e.status} /></div>
+                  <p className="mt-1 text-sm">{e.summary}</p>
+                  <p className="text-xs text-muted-foreground">{e.agent_role ? titleCase(e.agent_role) : "system"}{e.target_agent_role ? ` → ${titleCase(e.target_agent_role)}` : ""} · {fmtRelative(e.created_at)}</p>
+                </li>
+              ))}
+            </ol>
+          )}
         </TabsContent>
 
         <TabsContent value="graph">{a.reasoning_graph ? <ReasoningGraph graph={a.reasoning_graph} /> : <p className="text-sm text-muted-foreground">No reasoning graph stored for this session.</p>}</TabsContent>

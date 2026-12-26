@@ -9,7 +9,7 @@ export default defineConfig({
     environment: "jsdom",
     globals: true,
     setupFiles: ["./src/__tests__/setup.ts"],
-    env: { VITE_USE_MOCKS: "true", VITE_TOKEN_PERSISTENCE: "memory", VITE_APP_ENV: "development" },
+    env: { VITE_API_BASE_URL: "http://localhost:8000", VITE_TOKEN_PERSISTENCE: "memory", VITE_APP_ENV: "development" },
     testTimeout: 15000,
   },
 });

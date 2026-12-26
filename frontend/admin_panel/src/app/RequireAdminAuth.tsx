@@ -11,15 +11,27 @@ export function RequireAdminAuth() {
   const { accessToken, user } = useAuth();
   const location = useLocation();
   const [error, setError] = useState<unknown>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  const hasToken = !!accessToken;
 
   useEffect(() => {
-    if (accessToken && !user) {
-      authApi.me().then((u) => authStore.set({ user: u })).catch((e) => { if (e instanceof ApiError && e.status === 401) authStore.clear(); else setError(e); });
+    if (hasToken && !user) {
+      let active = true;
+      authApi
+        .me()
+        .then((u) => { if (active) authStore.set({ user: u }); })
+        .catch((e) => {
+          if (!active) return;
+          if (e instanceof ApiError && e.status === 401) authStore.clear();
+          else setError(e);
+        });
+      return () => { active = false; };
     }
-  }, [accessToken, user]);
+  }, [hasToken, user, attempt]);
 
   if (!accessToken) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
-  if (error) return <div className="mx-auto mt-24 max-w-lg"><ErrorPanel error={error} onRetry={() => { setError(null); }} /></div>;
+  if (error) return <div className="mx-auto mt-24 max-w-lg"><ErrorPanel error={error} onRetry={() => { setError(null); setAttempt((n) => n + 1); }} /></div>;
   if (!user) return <div className="mx-auto mt-24 max-w-sm space-y-3"><Skeleton className="h-6 w-40" /><Skeleton className="h-24 w-full" /></div>;
   if (!isAdminUser(user)) return <div className="mx-auto mt-24 max-w-lg"><ErrorPanel error={new ApiError(403, "Administrator privileges are required.")} /></div>;
   return <Outlet />;

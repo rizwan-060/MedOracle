@@ -8,7 +8,7 @@ export function ChartCard({ title, description, children, height = 220, actions 
         <div><CardTitle>{title}</CardTitle>{description && <CardDescription className="mt-1">{description}</CardDescription>}</div>
         {actions}
       </CardHeader>
-      <CardContent><div style={{ height }}>{children}</div></CardContent>
+      <CardContent><div style={{ height, minWidth: 0, minHeight: Math.min(height, 180) }}>{children}</div></CardContent>
     </Card>
   );
 }

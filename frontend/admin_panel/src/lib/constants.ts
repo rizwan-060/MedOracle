@@ -2,7 +2,6 @@ import type { RuntimeEnv } from "@/types";
 
 export const API_BASE_URL: string = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
 export const API_PREFIX = "/api/v1";
-export const USE_MOCKS: boolean = (import.meta.env.VITE_USE_MOCKS ?? "false") === "true";
 export const TOKEN_PERSISTENCE: "memory" | "session" =
   import.meta.env.VITE_TOKEN_PERSISTENCE === "session" ? "session" : "memory";
 export const APP_ENV: RuntimeEnv = (["development", "staging", "production"] as const).includes(

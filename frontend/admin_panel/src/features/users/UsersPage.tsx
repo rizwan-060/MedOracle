@@ -74,7 +74,7 @@ export default function UsersPage() {
       </InspectorSheet>
       <ConfirmDialog open={!!deactivate} onOpenChange={(o) => !o && setDeactivate(null)} title="Deactivate account" confirmLabel="Deactivate"
         consequence={<p>The user will be signed out of new sessions and blocked from logging in (<code>403</code>). Their data is retained. You can reactivate the account at any time.</p>}
-        onConfirm={async () => { if (deactivate) { await adminApi.updateUser(deactivate.id, { is_active: false }); qc.invalidateQueries({ queryKey: ["users"] }); } }} />
+        onConfirm={async () => { if (deactivate) { await adminApi.updateUser(deactivate.id, { is_active: false }); qc.invalidateQueries({ queryKey: ["users"] }); qc.invalidateQueries({ queryKey: ["audit-logs"] }); } }} />
     </>
   );
 }

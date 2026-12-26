@@ -73,7 +73,10 @@ export default function MlOntologyPage() {
           <div className="flex items-center gap-2"><ReadinessBadge kind="extension" /><span className="text-xs text-muted-foreground">Registry read (<code>/admin/ml/models</code>) and retrain trigger (<code>/admin/ml/retrain</code>) need backend extension.</span></div>
           <DataTable columns={modelCols} rows={models.data} rowKey={(m) => m.id} loading={models.isLoading} error={models.error} onRetry={() => models.refetch()} emptyTitle="No trained models registered" />
         </TabsContent>
-        <TabsContent value="feedback"><DataTable columns={fbCols} rows={feedback.data} rowKey={(f) => f.id} loading={feedback.isLoading} error={feedback.error} onRetry={() => feedback.refetch()} emptyTitle="No diagnostic feedback submitted" /></TabsContent>
+        <TabsContent value="feedback" className="space-y-3">
+          <div className="flex items-center gap-2"><ReadinessBadge kind="extension" /><span className="text-xs text-muted-foreground">Feedback queue (<code>GET /admin/ml/feedback</code>) needs backend extension.</span></div>
+          <DataTable columns={fbCols} rows={feedback.data} rowKey={(f) => f.id} loading={feedback.isLoading} error={feedback.error} onRetry={() => feedback.refetch()} emptyTitle="No diagnostic feedback submitted" />
+        </TabsContent>
         <TabsContent value="ontology" className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-3">
             <KpiCard label="Canonical symptoms" value={fmtNum(onto.data?.total_canonical_symptoms)} loading={onto.isLoading} hint={<ReadinessBadge kind="existing" />} />
@@ -91,7 +94,7 @@ export default function MlOntologyPage() {
       <div className="mt-4"><ExtensionNotice>Model switching and automatic retraining are never executed from the browser; they require authorization on the backend and are marked CLI-only until approved (spec §22, question 3).</ExtensionNotice></div>
       <ConfirmDialog open={!!retrain} onOpenChange={(o) => !o && setRetrain(null)} title="Request model retraining" confirmLabel="Request retraining" requireReason
         consequence={<><p>Queues a <b>gated</b> retraining job for <b>{retrain}</b>. The current active model keeps serving until the new model passes the promotion gate.</p><p>Retraining on small clinical datasets can shift behaviour — results require clinical review before use.</p></>}
-        onConfirm={async () => { if (retrain) await adminApi.retrain(retrain); qc.invalidateQueries({ queryKey: ["ml-models"] }); }} />
+        onConfirm={async () => { if (retrain) { const r = await adminApi.retrain(retrain); qc.invalidateQueries({ queryKey: ["ml-models"] }); qc.invalidateQueries({ queryKey: ["audit-logs"] }); return `Retraining requested for ${retrain} (audit ${r.audit_id.slice(0, 8)}).`; } }} />
     </>
   );
 }

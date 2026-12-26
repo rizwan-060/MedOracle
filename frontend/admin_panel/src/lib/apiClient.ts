@@ -1,6 +1,5 @@
-import { API_BASE_URL, API_PREFIX, USE_MOCKS } from "@/lib/constants";
+import { API_BASE_URL, API_PREFIX } from "@/lib/constants";
 import { authStore } from "@/lib/authStore";
-import { mockRequest } from "@/lib/mock/mockServer";
 import { ApiError } from "@/lib/apiError";
 export { ApiError };
 import type { Token } from "@/types";
@@ -59,7 +58,6 @@ async function tryRefresh(): Promise<boolean> {
 }
 
 async function rawRequest<T>(method: Method, path: string, opts: RequestOptions = {}): Promise<T> {
-  if (USE_MOCKS) return mockRequest<T>(method, path, opts, authStore.get().accessToken);
   const headers: Record<string, string> = { Accept: "application/json" };
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
   const { accessToken } = authStore.get();

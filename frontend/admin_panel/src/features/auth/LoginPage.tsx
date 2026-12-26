@@ -11,7 +11,7 @@ import { loginSchema, type LoginForm } from "@/lib/schemas";
 import { signIn } from "@/app/session";
 import { useAuth, isAdminUser } from "@/lib/authStore";
 import { ApiError } from "@/lib/apiClient";
-import { DISCLAIMER, USE_MOCKS } from "@/lib/constants";
+import { DISCLAIMER } from "@/lib/constants";
 
 export function LoginPage() {
   const { accessToken, user } = useAuth();
@@ -56,11 +56,6 @@ export function LoginPage() {
             {error && <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error.message}</p>}
             <Button type="submit" className="w-full" disabled={isSubmitting}><Lock />{isSubmitting ? "Signing in…" : "Sign in"}</Button>
           </form>
-          {USE_MOCKS && (
-            <p className="mt-4 rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
-              Mock mode: <code>admin@medoracle.local</code> / <code>admin123</code> (admin) · <code>patient@example.com</code> / <code>patient123</code> (non-admin → permission denied).
-            </p>
-          )}
           <p className="mt-4 text-center text-[11px] text-muted-foreground">{DISCLAIMER}</p>
         </CardContent>
       </Card>

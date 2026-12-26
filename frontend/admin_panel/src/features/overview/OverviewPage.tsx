@@ -41,7 +41,7 @@ export default function OverviewPage() {
           <div className="grid gap-4 xl:grid-cols-3">
             <div className="xl:col-span-2">
               <ChartCard title="Requests & errors (24 h)" description="Request volume with error overlay" height={240}>
-                <ResponsiveContainer width="100%" height="100%">
+                <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={180}>
                   <AreaChart data={d.request_series} margin={{ left: -16, right: 8, top: 4 }}>
                     <CartesianGrid stroke={chartColors.grid} strokeDasharray="3 3" vertical={false} />
                     <XAxis dataKey="t" tick={{ fontSize: 11, fill: chartColors.muted }} tickLine={false} interval={3} />
@@ -68,16 +68,18 @@ export default function OverviewPage() {
             <Card>
               <CardHeader><CardTitle>AI agent execution summary</CardTitle></CardHeader>
               <CardContent className="px-0">
-                <Table>
-                  <THead><TR className="hover:bg-transparent"><TH>Agent</TH><TH className="text-right">Runs</TH><TH className="text-right">Avg confidence</TH><TH className="text-right">Failures</TH></TR></THead>
-                  <TBody>{d.agent_summary.map((a) => (
-                    <TR key={a.agent}><TD className="font-medium">{titleCase(a.agent)}</TD><TD className="num text-right">{fmtNum(a.runs)}</TD><TD className="num text-right">{a.avg_confidence}</TD><TD className="num text-right">{a.failures}</TD></TR>
-                  ))}</TBody>
-                </Table>
+                {d.agent_summary.length === 0 ? <p className="px-5 text-sm text-muted-foreground">No agent execution metrics recorded yet.</p> : (
+                  <Table>
+                    <THead><TR className="hover:bg-transparent"><TH>Agent</TH><TH className="text-right">Runs</TH><TH className="text-right">Avg confidence</TH><TH className="text-right">Failures</TH></TR></THead>
+                    <TBody>{d.agent_summary.map((a) => (
+                      <TR key={a.agent}><TD className="font-medium">{titleCase(a.agent)}</TD><TD className="num text-right">{fmtNum(a.runs)}</TD><TD className="num text-right">{a.avg_confidence}</TD><TD className="num text-right">{a.failures}</TD></TR>
+                    ))}</TBody>
+                  </Table>
+                )}
               </CardContent>
             </Card>
             <Card>
-              <CardHeader><CardTitle>Recent audit events</CardTitle></CardHeader>
+              <CardHeader className="flex-row items-center justify-between space-y-0"><CardTitle>Recent audit events</CardTitle><Link to="/telemetry" className="text-xs text-primary underline">View all</Link></CardHeader>
               <CardContent className="px-0">
                 {d.recent_audit.length === 0 ? <p className="px-5 text-sm text-muted-foreground">No audit events yet.</p> : (
                   <Table>
