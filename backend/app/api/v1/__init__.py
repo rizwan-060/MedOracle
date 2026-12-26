@@ -1,6 +1,7 @@
 """API v1 router package for MedOracle."""
 
 from fastapi import APIRouter
+from app.api.v1.admin import router as admin_router
 from app.api.v1.agents import router as agents_router
 from app.api.v1.analysis import router as analysis_router
 from app.api.v1.auth import router as auth_router
@@ -20,6 +21,7 @@ from app.api.v1.trajectory import router as trajectory_router
 v1_router = APIRouter()
 
 # Mount sub-routers
+v1_router.include_router(admin_router)
 v1_router.include_router(auth_router)
 v1_router.include_router(patient_router)
 v1_router.include_router(medical_history_router)
