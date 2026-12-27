@@ -78,6 +78,9 @@ def test_registered_user_defaults_to_non_admin(client: TestClient):
 
 
 def test_admin_overview_returns_health_counts_and_recent_logs(client: TestClient, db_session):
+    from app.services.llm_service import get_llm_telemetry_tracker
+
+    get_llm_telemetry_tracker().reset()
     admin, admin_token = _create_user_and_token(
         db_session,
         email="admin.overview@example.com",

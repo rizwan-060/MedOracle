@@ -224,9 +224,11 @@ function installFetchStub() {
     if (key === "GET /api/v1/admin/health/cache") return jsonRes(CACHE_HEALTH);
     if (key === "POST /api/v1/admin/db/repair-sessions") {
       const b = JSON.parse(String(init?.body ?? "{}"));
-      return jsonRes({ audit_id: "aud_repair_1234", dry_run: !!b.dry_run, recovered_count: 2, session_ids: ["s1", "s2"] });
+      if (!b.dry_run && b.timeout_minutes === 10080 && b.invalidate_stale_hashes) {
+        return jsonRes({ audit_log_id: "aud_graph_5678", dry_run: false, repaired_count: 0, repaired_session_ids: [], stale_hashes_invalidated: 3 });
+      }
+      return jsonRes({ audit_id: "aud_repair_1234", dry_run: !!b.dry_run, recovered_count: 2, session_ids: ["s1", "s2"], stale_hashes_invalidated: 0 });
     }
-    if (key === "POST /api/v1/admin/db/invalidate-stale-graphs") return jsonRes({ audit_id: "aud_graph_5678", invalidated: 3 });
     if (key === "POST /api/v1/admin/cache/flush") return jsonRes({ audit_id: "aud_flush_9012", flushed: 42, backend: "in_memory" });
     if (key === "GET /api/v1/admin/users") {
       const active = url.searchParams.get("is_active");
