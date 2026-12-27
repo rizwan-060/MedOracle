@@ -39,6 +39,7 @@ frontend/design_refs/
 *.log
 *.sqlite
 *.sqlite3
+*.db
 
 # Generated ML artifacts and large data
 datasets/raw/*
