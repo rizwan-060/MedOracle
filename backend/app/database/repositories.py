@@ -6,7 +6,7 @@ constructs, strictly preventing raw SQL string concatenation.
 
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
-from sqlalchemy import func, or_, select, text, update
+from sqlalchemy import String, cast, func, or_, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -1209,4 +1209,179 @@ class AdminOverviewRepository:
             "stuck_sessions": stuck,
             "flagged_sessions": flagged,
         }
+
+
+class AdminSystemRepository:
+    """Database health, integrity checks, and safe session remediation (Step 16.2)."""
+
+    def __init__(self, db: Session):
+        self.db = db
+
+    def ping_db(self) -> bool:
+        try:
+            self.db.execute(text("SELECT 1"))
+            return True
+        except Exception:
+            return False
+
+    def get_alembic_current_revision(self) -> Optional[str]:
+        try:
+            from alembic.migration import MigrationContext
+
+            conn = self.db.connection()
+            context = MigrationContext.configure(conn)
+            return context.get_current_revision()
+        except Exception:
+            return None
+
+    def count_stuck_sessions(self, stuck_cutoff: datetime) -> int:
+        return int(
+            self.db.scalar(
+                select(func.count(AnalysisSession.id)).where(
+                    AnalysisSession.status == "running",
+                    AnalysisSession.updated_at < stuck_cutoff,
+                )
+            )
+            or 0
+        )
+
+    def get_integrity_summary(self) -> Dict[str, int]:
+        sessions_missing_user = int(
+            self.db.scalar(
+                select(func.count(AnalysisSession.id)).where(
+                    ~AnalysisSession.user_id.in_(select(User.id))
+                )
+            )
+            or 0
+        )
+        agent_outputs_missing_session = int(
+            self.db.scalar(
+                select(func.count(AgentOutput.id)).where(
+                    ~AgentOutput.analysis_session_id.in_(select(AnalysisSession.id))
+                )
+            )
+            or 0
+        )
+        risk_results_unlinked_session = int(
+            self.db.scalar(
+                select(func.count(RiskResult.id)).where(
+                    RiskResult.analysis_session_id.is_not(None),
+                    ~RiskResult.analysis_session_id.in_(select(AnalysisSession.id)),
+                )
+            )
+            or 0
+        )
+        completed_sessions_missing_verdict = int(
+            self.db.scalar(
+                select(func.count(AnalysisSession.id)).where(
+                    AnalysisSession.status == "completed",
+                    or_(
+                        AnalysisSession.consensus_verdict.is_(None),
+                        cast(AnalysisSession.consensus_verdict, String) == "null",
+                    ),
+                )
+            )
+            or 0
+        )
+        sessions_with_stale_graph_hash = int(
+            self.db.scalar(
+                select(func.count(AnalysisSession.id)).where(
+                    AnalysisSession.status != "completed",
+                    AnalysisSession.reasoning_graph_source_hash.is_not(None),
+                )
+            )
+            or 0
+        )
+        doctors_invalid_coordinates = int(
+            self.db.scalar(
+                select(func.count(Doctor.id)).where(
+                    or_(
+                        (Doctor.latitude.is_not(None) & ((Doctor.latitude < -90.0) | (Doctor.latitude > 90.0))),
+                        (Doctor.longitude.is_not(None) & ((Doctor.longitude < -180.0) | (Doctor.longitude > 180.0))),
+                        (Doctor.latitude.is_(None) & Doctor.longitude.is_not(None)),
+                        (Doctor.latitude.is_not(None) & Doctor.longitude.is_(None)),
+                    )
+                )
+            )
+            or 0
+        )
+        total_anomalies = (
+            sessions_missing_user
+            + agent_outputs_missing_session
+            + risk_results_unlinked_session
+            + completed_sessions_missing_verdict
+            + sessions_with_stale_graph_hash
+            + doctors_invalid_coordinates
+        )
+        return {
+            "sessions_missing_user": sessions_missing_user,
+            "agent_outputs_missing_session": agent_outputs_missing_session,
+            "risk_results_unlinked_session": risk_results_unlinked_session,
+            "completed_sessions_missing_verdict": completed_sessions_missing_verdict,
+            "sessions_with_stale_graph_hash": sessions_with_stale_graph_hash,
+            "doctors_invalid_coordinates": doctors_invalid_coordinates,
+            "total_anomalies": total_anomalies,
+        }
+
+    def list_stuck_sessions(self, stuck_cutoff: datetime) -> List[AnalysisSession]:
+        stmt = (
+            select(AnalysisSession)
+            .where(
+                AnalysisSession.status == "running",
+                AnalysisSession.updated_at < stuck_cutoff,
+            )
+            .order_by(AnalysisSession.updated_at.asc(), AnalysisSession.id.asc())
+        )
+        return list(self.db.scalars(stmt).all())
+
+    def count_stale_graph_hashes(self) -> int:
+        return int(
+            self.db.scalar(
+                select(func.count(AnalysisSession.id)).where(
+                    AnalysisSession.status != "completed",
+                    AnalysisSession.reasoning_graph_source_hash.is_not(None),
+                )
+            )
+            or 0
+        )
+
+    def repair_stuck_sessions(
+        self,
+        *,
+        stuck_cutoff: datetime,
+        timeout_minutes: int,
+        invalidate_stale_hashes: bool = True,
+        now: datetime,
+    ) -> Tuple[List[str], int]:
+        stuck_sessions = self.list_stuck_sessions(stuck_cutoff)
+        repaired_ids: List[str] = []
+        stale_invalidated = 0
+        timeout_msg = (
+            f"Session timed out after {timeout_minutes} minute(s) and was marked failed by admin remediation."
+        )
+
+        for session in stuck_sessions:
+            session.status = "failed"
+            session.current_phase = "failed"
+            session.error_message = timeout_msg
+            session.updated_at = now
+            if invalidate_stale_hashes and session.reasoning_graph_source_hash is not None:
+                session.reasoning_graph_source_hash = None
+                session.reasoning_graph_updated_at = None
+                stale_invalidated += 1
+            repaired_ids.append(session.id)
+
+        if invalidate_stale_hashes:
+            stale_stmt = select(AnalysisSession).where(
+                AnalysisSession.status != "completed",
+                AnalysisSession.reasoning_graph_source_hash.is_not(None),
+            )
+            for session in self.db.scalars(stale_stmt).all():
+                if session.id not in repaired_ids:
+                    session.reasoning_graph_source_hash = None
+                    session.reasoning_graph_updated_at = None
+                    stale_invalidated += 1
+
+        self.db.commit()
+        return repaired_ids, stale_invalidated
 
