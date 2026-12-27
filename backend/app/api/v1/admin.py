@@ -3,17 +3,30 @@
 from datetime import datetime
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.security import require_admin
 from app.database.models import User
 from app.database.session import get_db
-from app.schemas.admin import AdminAuditLogListResponse, AdminOverviewResponse
+from app.schemas.admin import (
+    AdminAuditLogListResponse,
+    AdminDbHealthResponse,
+    AdminOverviewResponse,
+    CacheFlushRequest,
+    CacheFlushResponse,
+    RepairSessionsRequest,
+    RepairSessionsResponse,
+)
 from app.services.admin.audit_service import (
     export_admin_audit_logs_csv,
     get_admin_overview,
     list_admin_audit_logs,
+)
+from app.services.admin.system_service import (
+    flush_cache,
+    get_db_and_cache_health,
+    repair_stuck_sessions,
 )
 
 router = APIRouter(
@@ -82,3 +95,61 @@ def get_admin_audit_logs(
         limit=limit,
         offset=offset,
     )
+
+
+@router.get(
+    "/health/db",
+    response_model=AdminDbHealthResponse,
+    summary="Inspect database connectivity, Alembic revision, integrity anomalies, and cache stats (Step 16.2)",
+)
+def admin_db_health(
+    timeout_minutes: int = Query(default=15, ge=1, le=10080),
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> AdminDbHealthResponse:
+    """Return DB health, Alembic revision vs. head, stuck session count, orphan summary, and cache stats."""
+    return get_db_and_cache_health(db, timeout_minutes=timeout_minutes)
+
+
+@router.post(
+    "/db/repair-sessions",
+    response_model=RepairSessionsResponse,
+    summary="Preview or fail stuck running analysis sessions with audit logging (Step 16.2)",
+)
+def admin_repair_sessions(
+    payload: RepairSessionsRequest,
+    current_admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> RepairSessionsResponse:
+    """Mark stuck running sessions as failed (when dry_run=False), clear stale graph hashes, and log action."""
+    return repair_stuck_sessions(
+        db,
+        admin_user_id=current_admin.id,
+        timeout_minutes=payload.timeout_minutes,
+        dry_run=payload.dry_run,
+        invalidate_stale_hashes=payload.invalidate_stale_hashes,
+    )
+
+
+@router.post(
+    "/cache/flush",
+    response_model=CacheFlushResponse,
+    summary="Flush application cache by prefix or full app namespace (Step 16.2)",
+)
+def admin_cache_flush(
+    payload: CacheFlushRequest,
+    current_admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> CacheFlushResponse:
+    """Flush matching cache keys via CacheManager and write an AdminAuditLog entry."""
+    try:
+        return flush_cache(
+            db,
+            admin_user_id=current_admin.id,
+            prefix=payload.prefix,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
