@@ -18,31 +18,31 @@ interface Parsed { row: number; raw: Record<string, unknown>; data?: DoctorImpor
 export function DoctorImportDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const qc = useQueryClient();
   const [text, setText] = useState("");
-  const [parseError, setParseError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<DoctorImportResult | null>(null);
 
-  const rows: Parsed[] = useMemo(() => {
-    setParseError(null);
-    if (!text.trim()) return [];
+  const { rows, parseError } = useMemo((): { rows: Parsed[]; parseError: string | null } => {
+    const trimmed = text.trim();
+    if (!trimmed) return { rows: [], parseError: null };
     let raw: Record<string, unknown>[] = [];
+    let error: string | null = null;
     try {
-      if (text.trim().startsWith("[") || text.trim().startsWith("{")) {
-        const j = JSON.parse(text);
+      if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
+        const j = JSON.parse(trimmed);
         raw = Array.isArray(j) ? j : [j];
       } else {
-        const p = Papa.parse<Record<string, unknown>>(text.trim(), { header: true, skipEmptyLines: true, transformHeader: (h) => h.trim() });
-        if (p.errors.length) setParseError(p.errors[0].message);
+        const p = Papa.parse<Record<string, unknown>>(trimmed, { header: true, skipEmptyLines: true, transformHeader: (h) => h.trim() });
+        if (p.errors.length) error = p.errors[0].message;
         raw = p.data;
       }
     } catch (e) {
-      setParseError(`Could not parse input as JSON or CSV: ${(e as Error).message}`);
-      return [];
+      return { rows: [], parseError: `Could not parse input as JSON or CSV: ${(e as Error).message}` };
     }
-    return raw.slice(0, 500).map((r, i): Parsed => {
+    const parsedRows = raw.slice(0, 500).map((r, i): Parsed => {
       const res = doctorImportRowSchema.safeParse(r);
       return res.success ? { row: i + 1, raw: r, data: res.data } : { row: i + 1, raw: r, error: res.error.issues.map((x) => `${x.path.join(".")}: ${x.message}`).join("; ") };
     });
+    return { rows: parsedRows, parseError: error };
   }, [text]);
 
   const valid = rows.filter((r) => r.data);

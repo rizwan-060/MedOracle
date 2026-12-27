@@ -16,6 +16,18 @@ export default defineConfig(({ mode }) => {
         ? { "/api": { target: env.VITE_DEV_PROXY_TARGET, changeOrigin: true } }
         : undefined,
     },
-    build: { sourcemap: false, chunkSizeWarningLimit: 900 },
+    build: {
+      sourcemap: false,
+      chunkSizeWarningLimit: 900,
+      rollupOptions: {
+        output: {
+          manualChunks: {
+            recharts: ["recharts"],
+            xyflow: ["@xyflow/react"],
+            router: ["react-router-dom"],
+          },
+        },
+      },
+    },
   };
 });

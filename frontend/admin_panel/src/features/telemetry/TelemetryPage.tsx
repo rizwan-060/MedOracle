@@ -38,8 +38,9 @@ export default function TelemetryPage() {
       // Server-side filtering/RBAC applies; only PII-free audit fields are exported.
       const all = await adminApi.auditLogs({ q: term, outcome, action, limit: 500, offset: 0 });
       const rows = all.items.map(({ id, created_at, admin_ref, action: a, target_type, target_id, outcome: o, detail }) => ({ id, created_at, admin_ref, action: a, target_type, target_id, outcome: o, detail }));
+      if (rows.length === 0) { toast.info("No audit entries match the current filters to export."); return; }
       if (kind === "json") downloadFile("medoracle-audit-logs.json", JSON.stringify(rows, null, 2), "application/json");
-      else downloadFile("medoracle-audit-logs.csv", [Object.keys(rows[0] ?? { id: "" }).join(","), ...rows.map((r) => Object.values(r).map(csvCell).join(","))].join("\n"), "text/csv");
+      else downloadFile("medoracle-audit-logs.csv", [Object.keys(rows[0]).join(","), ...rows.map((r) => Object.values(r).map(csvCell).join(","))].join("\n"), "text/csv");
       toast.success(`Exported ${rows.length} audit entries.`);
     } catch (e) { toast.error(errorMessage(e)); }
   }
@@ -67,7 +68,7 @@ export default function TelemetryPage() {
           <div className="grid gap-4 xl:grid-cols-3">
             <div className="xl:col-span-2">
               <ChartCard title="Latency percentiles (ms, 24 h)" height={240}>
-                <ResponsiveContainer width="100%" height="100%"><LineChart data={t.latency_series} margin={{ left: -8 }}>
+                <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={180}><LineChart data={t.latency_series} margin={{ left: -8 }}>
                   <CartesianGrid stroke={chartColors.grid} strokeDasharray="3 3" vertical={false} /><XAxis dataKey="t" interval={3} tick={{ fontSize: 11, fill: chartColors.muted }} /><YAxis tick={{ fontSize: 11, fill: chartColors.muted }} />
                   <Tooltip contentStyle={tooltipStyle} /><Legend wrapperStyle={{ fontSize: 11 }} />
                   <Line type="monotone" dataKey="p50" name="p50" stroke={chartColors.primary} strokeWidth={2} dot={false} /><Line type="monotone" dataKey="p95" name="p95" stroke={chartColors.warning} strokeWidth={2} dot={false} />
@@ -102,7 +103,7 @@ export default function TelemetryPage() {
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <SearchInput value={search} onChange={(v) => { setSearch(v); setOffset(0); }} placeholder="Search action, detail, target…" />
         <Select aria-label="Outcome filter" value={outcome} onChange={(e) => { setOutcome(e.target.value); setOffset(0); }}><option value="">Any outcome</option><option value="success">Success</option><option value="failure">Failure</option></Select>
-        <Select aria-label="Action filter" value={action} onChange={(e) => { setAction(e.target.value); setOffset(0); }}><option value="">All actions</option>{["user", "doctor", "cache", "db", "ontology", "graph"].map((a) => <option key={a} value={a}>{a}.*</option>)}</Select>
+        <Select aria-label="Action filter" value={action} onChange={(e) => { setAction(e.target.value); setOffset(0); }}><option value="">All actions</option>{["user", "doctor", "cache", "db", "ml", "ontology", "graph"].map((a) => <option key={a} value={a}>{a}.*</option>)}</Select>
         <div className="ml-auto flex gap-2"><Button variant="outline" size="sm" onClick={() => exportLogs("csv")}><Download />CSV</Button><Button variant="outline" size="sm" onClick={() => exportLogs("json")}><Download />JSON</Button></div>
       </div>
       <DataTable columns={cols} rows={logs.data?.items} rowKey={(l) => l.id} loading={logs.isLoading} error={logs.error} onRetry={() => logs.refetch()} onReset={() => { setSearch(""); setOutcome(""); setAction(""); setOffset(0); }}

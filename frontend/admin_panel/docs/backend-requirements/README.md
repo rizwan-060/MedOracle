@@ -63,5 +63,4 @@ All paths relative to `/api/v1`. List endpoints return `{ "items": [...], "total
 ## 5. Platform settings
 
 - Add the admin origin (dev: `http://localhost:5174`) to the backend CORS allowlist (`cors_origins`); strict allowlist and CSP in production.
-- Keep `VITE_USE_MOCKS=false` outside local development.
 - The Alembic head is currently `007_add_patient_habit_fields` (chain: 006 → `007_sync_schema_models` → `007_add_patient_habit_fields`); the db-health endpoint should read the head from the Alembic script directory instead of hard-coding it.

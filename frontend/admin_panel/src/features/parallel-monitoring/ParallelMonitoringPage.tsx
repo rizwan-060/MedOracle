@@ -1,21 +1,25 @@
 import { useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Cpu, Network, Workflow } from "lucide-react";
+import { Cpu, Network, Search, Workflow } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { DataTable, type Column } from "@/components/shared/DataTable";
 import { ChartCard, chartColors, tooltipStyle } from "@/components/shared/ChartCard";
 import { FlowGraph, type FlowEdgeIn, type FlowNodeIn } from "@/components/shared/FlowGraph";
+import { InspectorSheet, KV } from "@/components/shared/InspectorSheet";
 import { DegradedBanner, ExtensionNotice, ReadinessBadge } from "@/components/shared/Badges";
 import { StateBadge } from "@/components/shared/StatusBadge";
-import { ErrorPanel, CardsSkeleton } from "@/components/shared/QueryState";
+import { ErrorPanel, CardsSkeleton, TableSkeleton } from "@/components/shared/QueryState";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { adminApi } from "@/lib/api";
+import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { adminApi, isNotImplemented } from "@/lib/api";
 import { useAdminQuery } from "@/lib/hooks";
 import { POLL } from "@/lib/constants";
-import { fmtMs, fmtRelative } from "@/lib/format";
-import type { RuntimeType, WorkerNode } from "@/types";
+import { fmtDateTime, fmtMs, fmtRelative } from "@/lib/format";
+import type { ParallelJobDetail, ParallelJobSummary, RuntimeType, WorkerNode } from "@/types";
 
 /** Real LangGraph topology from backend/app/graph/workflow.py (existing, in-process). */
 const LG_NODES: FlowNodeIn[] = [
@@ -49,13 +53,137 @@ const SAMPLE_TOPO_EDGES: FlowEdgeIn[] = [
   { source: "b", target: "r0", dashed: true }, { source: "r0", target: "r1", dashed: true }, { source: "r0", target: "r2", dashed: true, tone: "bad" },
 ];
 
+const SAMPLE_JOBS: ParallelJobSummary[] = [
+  { job_id: "job_sample_01", label: "Assessment batch (sample)", runtime_type: "celery", status: "running", started_at: new Date(Date.now() - 42_000).toISOString(), retries: 1, failures: 0 },
+  { job_id: "job_sample_02", label: "Monte Carlo calibration (sample)", runtime_type: "mpi4py", status: "failed", started_at: new Date(Date.now() - 120_000).toISOString(), retries: 2, failures: 1 },
+];
+const SAMPLE_JOB_DETAILS: Record<string, ParallelJobDetail> = {
+  job_sample_01: {
+    ...SAMPLE_JOBS[0],
+    tasks: [
+      { task_id: "t-intake", label: "Load intake state", worker_id: "celery@worker-1", status: "completed", duration_ms: 140, retries: 0, error: null },
+      { task_id: "t-assess", label: "Run specialist assessment", worker_id: "celery@worker-1", status: "running", duration_ms: 820, retries: 1, error: null },
+      { task_id: "t-calib", label: "Check calibration drift", worker_id: "celery@worker-2", status: "pending", duration_ms: null, retries: 0, error: null },
+    ],
+    edges: [{ source: "t-intake", target: "t-assess" }, { source: "t-assess", target: "t-calib" }],
+  },
+  job_sample_02: {
+    ...SAMPLE_JOBS[1],
+    tasks: [
+      { task_id: "m-scatter", label: "Scatter cohort", worker_id: "mpi-rank-0", status: "completed", duration_ms: 210, retries: 0, error: null },
+      { task_id: "m-sim-1", label: "Monte Carlo shard 1", worker_id: "mpi-rank-1", status: "completed", duration_ms: 3400, retries: 0, error: null },
+      { task_id: "m-sim-2", label: "Monte Carlo shard 2", worker_id: "mpi-rank-2", status: "failed", duration_ms: 2900, retries: 2, error: "Heartbeat timed out on mpi-rank-2" },
+    ],
+    edges: [{ source: "m-scatter", target: "m-sim-1" }, { source: "m-scatter", target: "m-sim-2" }],
+  },
+};
+
 const rtLabel: Record<RuntimeType, "existing" | "planned" | "future"> = { langgraph: "existing", celery: "planned", mpi4py: "future" };
+
+function JobInspector({ jobId, sample }: { jobId: string; sample: boolean }) {
+  const sampleJob = sample ? SAMPLE_JOB_DETAILS[jobId] : undefined;
+  const q = useAdminQuery(["worker-job", jobId], () => adminApi.workerJob(jobId), { enabled: !sampleJob });
+
+  if (!sampleJob && q.isLoading) return <TableSkeleton rows={4} />;
+  if (!sampleJob && q.isError) {
+    if (isNotImplemented(q.error)) {
+      return (
+        <ExtensionNotice>
+          Job inspection endpoint <code>GET /admin/workers/jobs/{jobId}</code> is not implemented on the backend yet.
+        </ExtensionNotice>
+      );
+    }
+    return <ErrorPanel error={q.error} onRetry={() => q.refetch()} />;
+  }
+
+  const job = sampleJob ?? q.data;
+  if (!job) return <p className="text-sm text-muted-foreground">No execution detail found for this job.</p>;
+
+  const failedTasks = job.tasks.filter((t) => t.status === "failed" || t.retries > 0);
+  const toneFor = (s: ParallelJobDetail["tasks"][number]["status"]) =>
+    s === "completed" ? "good" : s === "failed" ? "bad" : s === "retried" ? "warn" : s === "running" ? "info" : "default";
+
+  return (
+    <div className="space-y-4">
+      {sampleJob && <DegradedBanner><b>SAMPLE DATA — not live.</b> This job trace is an illustrative placeholder.</DegradedBanner>}
+      <div className="rounded-md border p-3">
+        <KV k="Job ID" v={<span className="font-mono text-xs">{job.job_id}</span>} />
+        <KV k="Label" v={job.label} />
+        <KV k="Runtime" v={<div className="flex items-center justify-end gap-1"><Badge variant="outline">{job.runtime_type}</Badge><ReadinessBadge kind={rtLabel[job.runtime_type]} /></div>} />
+        <KV k="Status" v={<StateBadge value={job.status} />} />
+        <KV k="Started" v={fmtDateTime(job.started_at)} />
+        <KV k="Retries / failures" v={`${job.retries} / ${job.failures}`} />
+      </div>
+
+      <div>
+        <h3 className="mb-2 text-sm font-semibold">Task breakdown & worker assignments</h3>
+        {job.tasks.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No subtasks reported for this job.</p>
+        ) : (
+          <div className="overflow-x-auto rounded-md border">
+            <Table>
+              <THead><TR className="hover:bg-transparent"><TH>Task</TH><TH>Assigned worker</TH><TH>Status</TH><TH className="text-right">Duration</TH><TH className="text-right">Retries</TH></TR></THead>
+              <TBody>
+                {job.tasks.map((t) => (
+                  <TR key={t.task_id}>
+                    <TD><div className="font-medium">{t.label}</div><div className="font-mono text-[11px] text-muted-foreground">{t.task_id}</div></TD>
+                    <TD className="font-mono text-xs">{t.worker_id ?? "unassigned"}</TD>
+                    <TD><StateBadge value={t.status} /></TD>
+                    <TD className="num text-right">{t.duration_ms === null ? "—" : fmtMs(t.duration_ms)}</TD>
+                    <TD className="num text-right">{t.retries}</TD>
+                  </TR>
+                ))}
+              </TBody>
+            </Table>
+          </div>
+        )}
+      </div>
+
+      {failedTasks.length > 0 && (
+        <div className="space-y-2">
+          <h3 className="text-sm font-semibold">Failure & retry monitor</h3>
+          {failedTasks.map((t) => (
+            <div key={t.task_id} className="rounded-md border border-warning/50 bg-warning/10 p-3 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-medium">{t.label} ({t.task_id})</span>
+                <StateBadge value={t.status} />
+              </div>
+              <p className="mt-1 text-muted-foreground">Worker: <span className="font-mono">{t.worker_id ?? "unassigned"}</span> · Retries: {t.retries}{t.error ? ` · ${t.error}` : ""}</p>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {job.tasks.length > 0 && job.edges.length > 0 && (
+        <div>
+          <h3 className="mb-2 text-sm font-semibold">Job task DAG</h3>
+          <FlowGraph
+            nodes={job.tasks.map((t) => ({ id: t.task_id, label: t.label, sub: t.worker_id ?? t.status, tone: toneFor(t.status) }))}
+            edges={job.edges}
+            height={260}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function ParallelMonitoringPage() {
   const q = useAdminQuery(["workers"], adminApi.workers, { poll: POLL.normal });
   const [sample, setSample] = useState(false);
+  const [jobQuery, setJobQuery] = useState("");
+  const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const d = q.data;
   const workers = useMemo(() => (sample ? SAMPLE_WORKERS : d?.workers ?? []), [sample, d]);
+  const jobs = useMemo(() => (sample ? SAMPLE_JOBS : d?.jobs ?? []), [sample, d]);
+  const jobCols: Column<ParallelJobSummary>[] = [
+    { header: "Job ID", cell: (j) => <span className="font-mono text-xs">{j.job_id}</span> },
+    { header: "Workload", cell: (j) => j.label },
+    { header: "Runtime", cell: (j) => <div className="flex gap-1"><Badge variant="outline">{j.runtime_type}</Badge><ReadinessBadge kind={rtLabel[j.runtime_type]} /></div> },
+    { header: "Status", cell: (j) => <StateBadge value={j.status} /> },
+    { header: "Retry / fail", className: "text-right", cell: (j) => <span className="num">{j.retries} / {j.failures}</span> },
+    { header: "Started", cell: (j) => <span className="text-muted-foreground">{fmtRelative(j.started_at)}</span> },
+  ];
   const workerCols: Column<WorkerNode>[] = [
     { header: "Worker / rank", cell: (w) => <span className="font-mono text-xs">{w.worker_id}</span> },
     { header: "Runtime", cell: (w) => <div className="flex gap-1"><Badge variant="outline">{w.runtime_type}</Badge><ReadinessBadge kind={rtLabel[w.runtime_type]} /></div> },
@@ -94,13 +222,13 @@ export default function ParallelMonitoringPage() {
 
           <div className="grid gap-4 xl:grid-cols-2">
             <ChartCard title="Branch durations (last run, ms)" description="Parallel branches overlap; wall-clock ≈ slowest branch" height={230}>
-              <ResponsiveContainer width="100%" height="100%"><BarChart data={d.langgraph_branches} layout="vertical" margin={{ left: 70 }}>
+              <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={180}><BarChart data={d.langgraph_branches} layout="vertical" margin={{ left: 70 }}>
                 <CartesianGrid stroke={chartColors.grid} strokeDasharray="3 3" horizontal={false} /><XAxis type="number" tick={{ fontSize: 11, fill: chartColors.muted }} /><YAxis type="category" dataKey="name" tick={{ fontSize: 11, fill: chartColors.muted }} />
                 <Tooltip contentStyle={tooltipStyle} formatter={(v) => fmtMs(Number(v))} /><Bar dataKey="duration_ms" fill={chartColors.primary} radius={[0, 4, 4, 0]} />
               </BarChart></ResponsiveContainer>
             </ChartCard>
             <ChartCard title="Parallel vs sequential execution (ms)" description="Measured pipeline time against a sequential estimate" height={230}>
-              <ResponsiveContainer width="100%" height="100%"><LineChart data={d.throughput_series} margin={{ left: -8 }}>
+              <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={180}><LineChart data={d.throughput_series} margin={{ left: -8 }}>
                 <CartesianGrid stroke={chartColors.grid} strokeDasharray="3 3" vertical={false} /><XAxis dataKey="t" tick={{ fontSize: 11, fill: chartColors.muted }} /><YAxis tick={{ fontSize: 11, fill: chartColors.muted }} />
                 <Tooltip contentStyle={tooltipStyle} /><Legend wrapperStyle={{ fontSize: 11 }} />
                 <Line type="monotone" dataKey="parallel_ms" name="Parallel" stroke={chartColors.primary} strokeWidth={2} dot={false} /><Line type="monotone" dataKey="sequential_ms" name="Sequential (est.)" stroke={chartColors.muted} strokeDasharray="5 4" strokeWidth={2} dot={false} />
@@ -112,10 +240,43 @@ export default function ParallelMonitoringPage() {
             <div className="flex items-center gap-2"><h2 className="text-base font-semibold">Worker nodes & ranks</h2>{sample ? <ReadinessBadge kind="sample" /> : <ReadinessBadge kind="extension" />}</div>
             <DataTable columns={workerCols} rows={workers} rowKey={(w) => w.worker_id} emptyTitle="No workers registered" emptyDescription="Celery workers (Step 15.2) and MPI ranks will appear here once their telemetry adapters report heartbeats." />
           </div>
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2"><h2 className="text-base font-semibold">Distributed jobs inspector</h2>{sample ? <ReadinessBadge kind="sample" /> : <ReadinessBadge kind="extension" />}</div>
+              <form
+                className="flex items-center gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const id = jobQuery.trim();
+                  if (id) setSelectedJobId(id);
+                }}
+              >
+                <Input aria-label="Job ID lookup" className="h-9 w-56 font-mono text-xs" placeholder="Enter job_id to inspect…" value={jobQuery} onChange={(e) => setJobQuery(e.target.value)} />
+                <Button type="submit" size="sm" variant="outline" disabled={!jobQuery.trim()}><Search className="size-3.5" />Inspect job</Button>
+              </form>
+            </div>
+            <DataTable
+              columns={jobCols}
+              rows={jobs}
+              rowKey={(j) => j.job_id}
+              onRowClick={(j) => setSelectedJobId(j.job_id)}
+              emptyTitle="No distributed jobs recorded"
+              emptyDescription="Use the Job ID lookup above or turn on Illustrative sample to preview per-job task breakdown and retry inspection."
+            />
+          </div>
           {sample && (<Card><CardHeader><CardTitle>Worker-to-task topology</CardTitle><CardDescription className="mt-1">Coordinator / broker → workers or ranks → assigned subtasks (sample)</CardDescription></CardHeader><CardContent><FlowGraph nodes={SAMPLE_TOPO_NODES} edges={SAMPLE_TOPO_EDGES} height={340} /></CardContent></Card>)}
           <ExtensionNotice>Needs <code>GET /admin/workers</code> and <code>/admin/workers/jobs/&#123;job_id&#125;</code>; Celery inspection requires Step 15.2 and any mpi4py adapter requires supervisor approval (spec §12, §22).</ExtensionNotice>
         </div>
       )}
+      <InspectorSheet
+        wide
+        open={!!selectedJobId}
+        onOpenChange={(o) => !o && setSelectedJobId(null)}
+        title="Job execution detail"
+        description={selectedJobId ? `Task breakdown, worker assignments and retry monitor for ${selectedJobId}` : ""}
+      >
+        {selectedJobId && <JobInspector jobId={selectedJobId} sample={sample} />}
+      </InspectorSheet>
     </>
   );
 }

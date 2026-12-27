@@ -216,9 +216,32 @@ export interface WorkerNode {
 }
 export interface TaskNode { id: string; label: string; worker_id: string | null; status: "pending" | "running" | "completed" | "failed" | "retried"; duration_ms: number | null }
 export interface TaskEdge { source: string; target: string }
+export interface ParallelJobTask {
+  task_id: string;
+  label: string;
+  worker_id: string | null;
+  status: "pending" | "running" | "completed" | "failed" | "retried";
+  duration_ms: number | null;
+  retries: number;
+  error?: string | null;
+}
+export interface ParallelJobSummary {
+  job_id: string;
+  label: string;
+  runtime_type: RuntimeType;
+  status: "pending" | "running" | "completed" | "failed" | "retried";
+  started_at: string | null;
+  retries: number;
+  failures: number;
+}
+export interface ParallelJobDetail extends ParallelJobSummary {
+  tasks: ParallelJobTask[];
+  edges: TaskEdge[];
+}
 export interface ParallelOverview {
   celery_configured: boolean; mpi_configured: boolean;
   workers: WorkerNode[]; tasks: TaskNode[]; edges: TaskEdge[];
+  jobs?: ParallelJobSummary[];
   throughput_series: { t: string; parallel_ms: number; sequential_ms: number; throughput: number }[];
   langgraph_branches: { name: string; duration_ms: number }[];
 }

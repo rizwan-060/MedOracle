@@ -4,8 +4,9 @@ Web-only administrative, clinical-governance and workload-monitoring console for
 Built from `ADMIN_PANEL_FRONTEND_SPEC.md` (React + Vite + TypeScript). It is **isolated** from the Flutter app in `frontend/`:
 it has its own `package.json`, build and deployment artifact, and imports nothing from the Flutter project.
 
-> The backend `/api/v1/admin/*` endpoints described in the spec do **not exist yet**. Until they do, run the panel in
-> **mock mode** (`VITE_USE_MOCKS=true`). All backend work required is listed in [`docs/backend-requirements/README.md`](docs/backend-requirements/README.md).
+> The backend `/api/v1/admin/*` endpoints described in the spec are tracked in
+> [`docs/backend-requirements/README.md`](docs/backend-requirements/README.md). This app is **frontend-only** and calls
+> the configured FastAPI API directly (no embedded mock backend or hardcoded credentials).
 
 ## Quick start
 
@@ -16,26 +17,18 @@ npm install
 npm run dev                   # http://localhost:5174
 ```
 
-Mock-mode logins (only when `VITE_USE_MOCKS=true`):
-
-| Account | Password | Result |
-|---|---|---|
-| `admin@medoracle.local` | `admin123` | Admin – full console |
-| `patient@example.com` | `patient123` | Signs in, then **403 Permission Denied** (non-admin) |
-
 | Script | Purpose |
 |---|---|
 | `npm run dev` | Dev server with HMR (port 5174) |
 | `npm run build` | Type-check + production bundle in `dist/` |
 | `npm run typecheck` | TypeScript only |
-| `npm test` | Vitest smoke tests (schemas, auth, modules 1/3/4/5) against the mock API |
+| `npm test` | Vitest unit & component tests (schemas, auth, all 9 modules) using mocked `fetch` stubs |
 
 ## Environment variables
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `VITE_API_BASE_URL` | `http://localhost:8000` | FastAPI origin (no trailing slash). Empty = same-origin `/api` (use with `VITE_DEV_PROXY_TARGET`). |
-| `VITE_USE_MOCKS` | `true` in `.env.example` | `true` = in-memory mock admin API. **Must be `false` in staging/production.** |
 | `VITE_TOKEN_PERSISTENCE` | `memory` | `memory` (safest; re-login on reload) or `session` (survives tab refresh). Tokens are **never** put in `localStorage` or URLs. |
 | `VITE_APP_ENV` | `development` | Label for the environment pill. |
 
@@ -55,7 +48,7 @@ frontend/admin_panel/
     ├── features/                          # one folder per module
     │   ├── auth/ (login) · overview/ (M1) · system-health/ (M2) · users/ (M3) · doctors/ (M4)
     │   ├── clinical-audit/ (M5) · forecasting/ (M6) · ml-ontology/ (M7) · telemetry/ (M8) · parallel-monitoring/ (M9)
-    ├── lib/                               # apiClient, authStore, api (endpoints), schemas (Zod), format, hooks, mock/
+    ├── lib/                               # apiClient, authStore, api (endpoints), schemas (Zod), format, hooks
     └── types/                             # DTOs aligned with backend Pydantic schemas
 ```
 

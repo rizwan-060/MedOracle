@@ -27,8 +27,8 @@ export function ConfirmDialog({ open, onOpenChange, title, consequence, confirmL
     }
     setFieldError(null); setBusy(true);
     try {
-      await onConfirm(reason.trim());
-      toast.success(successMessage ?? "Action completed and recorded in the audit log.");
+      const result = await onConfirm(reason.trim());
+      toast.success(typeof result === "string" && result.trim() ? result : (successMessage ?? "Action completed and recorded in the audit log."));
       setReason(""); onOpenChange(false);
     } catch (e) {
       toast.error(isNotImplemented(e) ? "This action requires a backend extension that is not available yet." : errorMessage(e));

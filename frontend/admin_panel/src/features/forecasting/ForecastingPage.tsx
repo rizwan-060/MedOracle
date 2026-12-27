@@ -41,9 +41,29 @@ export default function ForecastingPage() {
     { header: "Created", cell: (c) => <span className="text-muted-foreground">{fmtRelative(c.created_at)}</span> },
   ];
 
-  // reshape for charts
-  const calib = traj.data ? [0, 1, 2].map((i) => ({ bin: `bin ${i + 1}`, ...Object.fromEntries(HZ.flatMap((h) => { const p = traj.data!.calibration.filter((c) => c.horizon_days === h)[i]; return p ? [[`pred${h}`, +(p.predicted_mean * 100).toFixed(1)], [`obs${h}`, +(p.observed_rate * 100).toFixed(1)]] : []; })) })) : [];
-  const drift = traj.data ? Array.from(new Set(traj.data.drift.map((d) => d.month))).map((m) => ({ month: m, ...Object.fromEntries(HZ.map((h) => [`h${h}`, traj.data!.drift.find((d) => d.month === m && d.horizon_days === h)?.brier])) })) : [];
+  // reshape for charts dynamically from API payload
+  const binCount = traj.data
+    ? Math.max(0, ...HZ.map((h) => traj.data!.calibration.filter((c) => c.horizon_days === h).length))
+    : 0;
+  const calib = traj.data
+    ? Array.from({ length: binCount }, (_, i) => ({
+        bin: `bin ${i + 1}`,
+        ...Object.fromEntries(
+          HZ.flatMap((h) => {
+            const p = traj.data!.calibration.filter((c) => c.horizon_days === h)[i];
+            return p ? [[`pred${h}`, +(p.predicted_mean * 100).toFixed(1)], [`obs${h}`, +(p.observed_rate * 100).toFixed(1)]] : [];
+          }),
+        ),
+      }))
+    : [];
+  const drift = traj.data
+    ? Array.from(new Set(traj.data.drift.map((d) => d.month)))
+        .sort()
+        .map((m) => ({
+          month: m,
+          ...Object.fromEntries(HZ.map((h) => [`h${h}`, traj.data!.drift.find((d) => d.month === m && d.horizon_days === h)?.brier])),
+        }))
+    : [];
 
   return (
     <>
@@ -57,17 +77,19 @@ export default function ForecastingPage() {
         </TabsContent>
 
         <TabsContent value="calibration">
-          {traj.isError ? <ErrorPanel error={traj.error} onRetry={() => traj.refetch()} /> : traj.isLoading ? <CardsSkeleton n={2} /> : (
+          {traj.isError ? <ErrorPanel error={traj.error} onRetry={() => traj.refetch()} /> : traj.isLoading ? <CardsSkeleton n={2} /> : calib.length === 0 && drift.length === 0 ? (
+            <div className="rounded-md border border-dashed p-8 text-center text-sm text-muted-foreground">No calibration or drift metrics recorded yet.</div>
+          ) : (
             <div className="grid gap-4 xl:grid-cols-2">
               <ChartCard title="Predicted vs observed (%)" description="Per horizon; closer pairs mean better calibration">
-                <ResponsiveContainer width="100%" height="100%"><BarChart data={calib} margin={{ left: -12 }}>
+                <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={180}><BarChart data={calib} margin={{ left: -12 }}>
                   <CartesianGrid stroke={chartColors.grid} strokeDasharray="3 3" vertical={false} /><XAxis dataKey="bin" tick={{ fontSize: 11, fill: chartColors.muted }} /><YAxis tick={{ fontSize: 11, fill: chartColors.muted }} />
                   <Tooltip contentStyle={tooltipStyle} /><Legend wrapperStyle={{ fontSize: 11 }} />
                   {HZ.flatMap((h) => [<Bar key={`p${h}`} dataKey={`pred${h}`} name={`Predicted ${h}d`} fill={hzColor[h]} fillOpacity={0.45} />, <Bar key={`o${h}`} dataKey={`obs${h}`} name={`Observed ${h}d`} fill={hzColor[h]} />])}
                 </BarChart></ResponsiveContainer>
               </ChartCard>
               <ChartCard title="Calibration drift (Brier score)" description="Lower is better; a rising line signals drift">
-                <ResponsiveContainer width="100%" height="100%"><LineChart data={drift} margin={{ left: -12 }}>
+                <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={180}><LineChart data={drift} margin={{ left: -12 }}>
                   <CartesianGrid stroke={chartColors.grid} strokeDasharray="3 3" vertical={false} /><XAxis dataKey="month" tick={{ fontSize: 11, fill: chartColors.muted }} /><YAxis tick={{ fontSize: 11, fill: chartColors.muted }} domain={[0, "auto"]} />
                   <Tooltip contentStyle={tooltipStyle} /><Legend wrapperStyle={{ fontSize: 11 }} />
                   {HZ.map((h) => <Line key={h} type="monotone" dataKey={`h${h}`} name={`${h} d`} stroke={hzColor[h]} strokeWidth={2} dot={false} />)}
@@ -81,7 +103,7 @@ export default function ForecastingPage() {
           <DataTable columns={cfCols} rows={cf.data?.counterfactuals} rowKey={(c) => c.id} loading={cf.isLoading} error={cf.error} onRetry={() => cf.refetch()} emptyTitle="No counterfactual scenarios yet" />
           {cf.data && cf.data.unsupported_intervention_counts.length > 0 && (
             <ChartCard title="Unsupported intervention requests" description="Interventions users asked for that the simulator cannot model" height={180}>
-              <ResponsiveContainer width="100%" height="100%"><BarChart data={cf.data.unsupported_intervention_counts} layout="vertical" margin={{ left: 40 }}>
+              <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={180}><BarChart data={cf.data.unsupported_intervention_counts} layout="vertical" margin={{ left: 40 }}>
                 <CartesianGrid stroke={chartColors.grid} strokeDasharray="3 3" horizontal={false} /><XAxis type="number" tick={{ fontSize: 11, fill: chartColors.muted }} /><YAxis type="category" dataKey="intervention" tick={{ fontSize: 11, fill: chartColors.muted }} />
                 <Tooltip contentStyle={tooltipStyle} /><Bar dataKey="count" fill={chartColors.warning} radius={[0, 4, 4, 0]} />
               </BarChart></ResponsiveContainer>

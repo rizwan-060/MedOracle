@@ -127,13 +127,13 @@ export default function SystemHealthPage() {
 
       <ConfirmDialog open={repairOpen} onOpenChange={setRepairOpen} title={dryRun ? "Preview stuck-session recovery" : "Recover stuck sessions"} destructive={!dryRun} confirmLabel={dryRun ? "Run preview" : "Recover sessions"}
         consequence={dryRun ? <p>Lists sessions in <code>running</code> state for over {timeoutMin} minutes. No data is changed.</p> : <p>Sessions in <code>running</code> state longer than <b>{timeoutMin} minutes</b> will be marked <code>failed</code> so they stop blocking the queue. Patient clinical outputs are not edited.</p>}
-        onConfirm={async () => { const r = await adminApi.repairSessions({ timeout_minutes: Number(getValues("timeout_minutes")), dry_run: !!getValues("dry_run") }); toast.info(`${r.dry_run ? "Would recover" : "Recovered"} ${r.dry_run ? r.session_ids.length : r.recovered_count} session(s). Audit ${r.audit_id.slice(0, 8)}`); refresh(); }} successMessage="Session recovery request completed." />
+        onConfirm={async () => { const r = await adminApi.repairSessions({ timeout_minutes: Number(getValues("timeout_minutes")), dry_run: !!getValues("dry_run") }); refresh(); return `${r.dry_run ? "Would recover" : "Recovered"} ${r.dry_run ? r.session_ids.length : r.recovered_count} session(s) (audit ${r.audit_id.slice(0, 8)}).`; }} />
       <ConfirmDialog open={graphOpen} onOpenChange={setGraphOpen} title="Invalidate stale reasoning graphs" confirmLabel="Invalidate" destructive={false}
         consequence={<p>Cached reasoning graphs with a stale source hash are removed. They are rebuilt deterministically on next access; no clinical verdict is modified.</p>}
-        onConfirm={async () => { await adminApi.invalidateStaleGraphs(); refresh(); }} />
+        onConfirm={async () => { const r = await adminApi.invalidateStaleGraphs(); refresh(); return `Invalidated ${r.invalidated} stale reasoning graph(s) (audit ${r.audit_id.slice(0, 8)}).`; }} />
       <ConfirmDialog open={flushOpen} onOpenChange={setFlushOpen} title="Flush cache" confirmLabel="Flush cache" requireReason
         consequence={<p>Removes <b>{prefix ? `all keys starting with "${prefix}"` : "every cached key"}</b>. Responses will be recomputed (slower for a short time, higher LLM usage). Active debate state kept in Redis may be lost if no prefix filter is used.</p>}
-        onConfirm={async () => { await adminApi.flushCache(prefix || undefined); refresh(); }} />
+        onConfirm={async () => { const r = await adminApi.flushCache(prefix || undefined); refresh(); return `Flushed ${r.flushed} key(s) from ${r.backend} (audit ${r.audit_id.slice(0, 8)}).`; }} />
     </>
   );
 }
