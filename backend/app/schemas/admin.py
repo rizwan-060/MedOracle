@@ -325,3 +325,216 @@ class CounterfactualsSummaryResponse(BaseModel):
     scenarios_with_safety_warnings: int = 0
     total_preserved_safety_warnings: int = 0
     mean_epistemic_doubt_score: Optional[float] = None
+
+
+class AdminTrainedModelItem(BaseModel):
+    """Registered ML model entry in the admin model registry view (Step 16.5)."""
+
+    id: str
+    name: str
+    version: str
+    target_disease: str
+    algorithm: str
+    dataset_source: str
+    artifact_path: str
+    metrics: Dict[str, Any] = Field(default_factory=dict)
+    feature_names: List[Any] = Field(default_factory=list)
+    is_active: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class AdminDiagnosticFeedbackItem(BaseModel):
+    """Pseudonymous clinician-verified diagnostic feedback item (Step 16.5)."""
+
+    id: str
+    patient_ref: str
+    analysis_session_id: Optional[str] = None
+    target_disease: str
+    predicted_label: Optional[str] = None
+    ground_truth_label: str
+    confidence_at_prediction: Optional[float] = None
+    clinician_notes: Optional[str] = None
+    is_used_for_retraining: bool
+    created_at: datetime
+
+
+class AdminMlModelsResponse(BaseModel):
+    """Combined ML model registry and diagnostic feedback review queue (Step 16.5)."""
+
+    models: List[AdminTrainedModelItem]
+    feedback_queue: List[AdminDiagnosticFeedbackItem]
+    feedback_total: int
+    pending_feedback_count: int
+
+
+class AdminModelActivateResponse(BaseModel):
+    """Result of activating a trained ML model version (Step 16.5)."""
+
+    model: AdminTrainedModelItem
+    audit_log_id: str
+
+
+class AdminMlRetrainRequest(BaseModel):
+    """Request to trigger active-learning model retraining (Step 16.5)."""
+
+    target_disease: Literal["cardiovascular", "cardio", "diabetes", "symptoms", "all"] = "all"
+    min_samples: int = Field(default=1, ge=1, le=10000)
+    dry_run: bool = False
+
+
+class AdminMlRetrainTargetResult(BaseModel):
+    """Outcome for a single disease domain in a retraining run."""
+
+    target_disease: str
+    status: str
+    promoted: bool = False
+    samples_used: int = 0
+    new_version: Optional[str] = None
+    message: str
+
+
+class AdminMlRetrainResponse(BaseModel):
+    """Audited response for ML retraining invocation (Step 16.5)."""
+
+    dry_run: bool
+    results: List[AdminMlRetrainTargetResult]
+    audit_log_id: str
+
+
+class AdminNlpSuggestedMatch(BaseModel):
+    canonical_symptom: str
+    similarity_score: float
+    reference_phrase: str
+
+
+class AdminNlpUnmappedPhraseItem(BaseModel):
+    phrase: str
+    occurrence_count: int
+    first_seen: str
+    last_seen: str
+    suggested_matches: List[AdminNlpSuggestedMatch] = Field(default_factory=list)
+
+
+class AdminNlpUnmappedPhrasesResponse(BaseModel):
+    total_unmapped: int
+    unmapped_phrases: List[AdminNlpUnmappedPhraseItem]
+    total_dynamic_synonyms: int
+
+
+class AdminNlpSynonymReviewRequest(BaseModel):
+    """Approve or reject a candidate symptom synonym phrase (Step 16.5)."""
+
+    phrase: str = Field(..., min_length=1, max_length=200)
+    action: Literal["approve", "reject"] = "approve"
+    canonical_symptom: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    clinical_notes: Optional[str] = Field(default=None, max_length=500)
+
+    @model_validator(mode="after")
+    def validate_approval_fields(self) -> "AdminNlpSynonymReviewRequest":
+        if self.action == "approve" and not (self.canonical_symptom and self.canonical_symptom.strip()):
+            raise ValueError("'canonical_symptom' is required when action='approve'.")
+        return self
+
+
+class AdminNlpSynonymReviewResponse(BaseModel):
+    status: str
+    action: Literal["approve", "reject"]
+    phrase: str
+    canonical_symptom: Optional[str] = None
+    total_dynamic_synonyms: int
+    audit_log_id: str
+
+
+class AdminLlmProviderTelemetry(BaseModel):
+    available: bool
+    requests: int = 0
+    errors: int = 0
+    rate_limits: int = 0
+    total_tokens: int = 0
+    avg_latency_ms: float = 0.0
+
+
+class AdminLlmTelemetryResponse(BaseModel):
+    """Aggregated LLM volume, latency, error, fallback, and rate-limit telemetry (Step 16.5)."""
+
+    configured_default: str
+    cache_backend: str
+    cache_enabled: bool
+    total_requests: int
+    cache_hits: int
+    cache_hit_rate: float
+    total_errors: int
+    error_rate: float
+    fallback_count: int
+    rate_limit_count: int
+    avg_latency_ms: float
+    total_tokens: int
+    providers: Dict[str, AdminLlmProviderTelemetry]
+
+
+class AdminWorkerItem(BaseModel):
+    """Registered or live execution worker summary (Step 16.6)."""
+
+    worker_id: str
+    runtime_type: Literal["celery", "langgraph", "mpi4py"]
+    status: str
+    active_tasks: int = 0
+    reserved_tasks: int = 0
+    last_heartbeat: Optional[datetime] = None
+    metadata: Dict[str, Any] = Field(default_factory=dict)
+
+
+class AdminWorkersResponse(BaseModel):
+    """Worker fleet and runtime telemetry overview (Step 16.6)."""
+
+    workers: List[AdminWorkerItem]
+    celery_health: Dict[str, Any]
+    active_jobs_count: int
+    pending_jobs_count: int
+    supported_runtimes: List[str] = Field(default_factory=lambda: ["celery", "langgraph", "mpi4py"])
+    mpi4py_configured: bool = False
+
+
+class WorkerDagNodeData(BaseModel):
+    label: str
+    node_type: str
+    status: str
+    confidence: Optional[float] = None
+    round_number: Optional[int] = None
+    details: Dict[str, Any] = Field(default_factory=dict)
+
+
+class WorkerDagNode(BaseModel):
+    """React Flow compatible node in a job execution DAG (Step 16.6)."""
+
+    id: str
+    type: str = "default"
+    position: Dict[str, float]
+    data: WorkerDagNodeData
+
+
+class WorkerDagEdge(BaseModel):
+    """React Flow compatible directed edge in a job execution DAG (Step 16.6)."""
+
+    id: str
+    source: str
+    target: str
+    animated: bool = False
+    label: Optional[str] = None
+
+
+class AdminWorkerJobDagResponse(BaseModel):
+    """Execution DAG nodes and edges for a specific analysis job (Step 16.6)."""
+
+    job_id: str
+    patient_ref: str
+    status: str
+    current_phase: str
+    progress_percent: int
+    runtime_type: Literal["celery", "langgraph", "mpi4py"] = "langgraph"
+    nodes: List[WorkerDagNode]
+    edges: List[WorkerDagEdge]
+    created_at: datetime
+    updated_at: datetime
+    completed_at: Optional[datetime] = None

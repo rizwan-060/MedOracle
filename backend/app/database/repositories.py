@@ -1584,3 +1584,101 @@ class AdminClinicalAuditRepository:
         )
         return list(self.db.scalars(stmt).all())
 
+
+class AdminMlRepository:
+    """Admin persistence queries for ML model registry and diagnostic feedback queue (Step 16.5)."""
+
+    def __init__(self, db: Session):
+        self.db = db
+
+    def list_models(self, limit: int = 100) -> List[TrainedModel]:
+        safe_limit = max(1, min(limit, 500))
+        stmt = (
+            select(TrainedModel)
+            .order_by(TrainedModel.is_active.desc(), TrainedModel.created_at.desc())
+            .limit(safe_limit)
+        )
+        return list(self.db.scalars(stmt).all())
+
+    def get_model_by_id(self, model_id: str) -> Optional[TrainedModel]:
+        return self.db.scalars(select(TrainedModel).where(TrainedModel.id == model_id)).first()
+
+    def activate_model(self, model_id: str) -> Optional[TrainedModel]:
+        target = self.get_model_by_id(model_id)
+        if target is None:
+            return None
+
+        self.db.execute(
+            update(TrainedModel)
+            .where(TrainedModel.target_disease == target.target_disease)
+            .values(is_active=False)
+        )
+        target.is_active = True
+        self.db.commit()
+        self.db.refresh(target)
+        return target
+
+    def list_feedbacks(
+        self,
+        *,
+        unprocessed_only: bool = False,
+        target_disease: Optional[str] = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> Tuple[List[DiagnosticFeedback], int, int]:
+        safe_limit = max(1, min(limit, 500))
+        safe_offset = max(0, offset)
+
+        filters = []
+        if unprocessed_only:
+            filters.append(DiagnosticFeedback.is_used_for_retraining.is_(False))
+        if target_disease and target_disease.strip():
+            filters.append(DiagnosticFeedback.target_disease == target_disease.strip())
+
+        count_stmt = select(func.count(DiagnosticFeedback.id))
+        if filters:
+            count_stmt = count_stmt.where(*filters)
+        total = int(self.db.scalar(count_stmt) or 0)
+
+        pending_count = int(
+            self.db.scalar(
+                select(func.count(DiagnosticFeedback.id)).where(
+                    DiagnosticFeedback.is_used_for_retraining.is_(False)
+                )
+            )
+            or 0
+        )
+
+        data_stmt = select(DiagnosticFeedback)
+        if filters:
+            data_stmt = data_stmt.where(*filters)
+        data_stmt = (
+            data_stmt.order_by(DiagnosticFeedback.created_at.desc())
+            .offset(safe_offset)
+            .limit(safe_limit)
+        )
+        items = list(self.db.scalars(data_stmt).all())
+        return items, total, pending_count
+
+
+class AdminWorkerRepository:
+    """Read-only queries for worker status and job DAG telemetry (Step 16.6)."""
+
+    def __init__(self, db: Session):
+        self.db = db
+
+    def list_active_sessions(self, limit: int = 100) -> List[AnalysisSession]:
+        safe_limit = max(1, min(limit, 500))
+        stmt = (
+            select(AnalysisSession)
+            .where(AnalysisSession.status.in_(["pending", "running", "retrying"]))
+            .order_by(AnalysisSession.updated_at.desc())
+            .limit(safe_limit)
+        )
+        return list(self.db.scalars(stmt).all())
+
+    def get_job_bundle(
+        self, job_id: str
+    ) -> Optional[Tuple[AnalysisSession, List[AgentOutput], List[DebateEventRecord]]]:
+        return AdminClinicalAuditRepository(self.db).get_session_audit_bundle(job_id)
+
