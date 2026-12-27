@@ -820,9 +820,19 @@ class GeminiLLMProvider(BaseLLMProvider):
             logger.warning("Gemini quota/rate limit encountered: %s", exc)
             raise LLMRateLimitError(self.provider_name, err_msg, status_code=429) from exc
 
-        if "timeout" in err_lower or "deadline" in err_lower or "connection" in err_lower:
-            logger.warning("Gemini network timeout/transient error: %s", exc)
-            raise LLMRateLimitError(self.provider_name, f"Transient network error: {err_msg}") from exc
+        if (
+            "503" in err_lower
+            or "unavailable" in err_lower
+            or "high demand" in err_lower
+            or "overloaded" in err_lower
+            or "502" in err_lower
+            or "500" in err_lower
+            or "timeout" in err_lower
+            or "deadline" in err_lower
+            or "connection" in err_lower
+        ):
+            logger.warning("Gemini transient/unavailable error encountered: %s", exc)
+            raise LLMRateLimitError(self.provider_name, f"Transient error: {err_msg}", status_code=503) from exc
 
         logger.error("Gemini API error encountered: %s", exc)
         raise LLMProviderError(self.provider_name, err_msg) from exc
