@@ -1,8 +1,10 @@
 """Pydantic v2 schemas for Admin Panel APIs (Step 16)."""
 
 from datetime import datetime
-from typing import Any, Dict, List, Literal
-from pydantic import BaseModel, ConfigDict, Field
+from typing import Any, Dict, List, Literal, Optional
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from app.schemas.doctor import DoctorResponse
 
 
 class AdminAuditLogEntry(BaseModel):
@@ -102,4 +104,97 @@ class CacheFlushResponse(BaseModel):
     backend: str
     pattern: str
     keys_deleted: int
+    audit_log_id: str
+
+
+class AdminUserSummary(BaseModel):
+    """Admin-facing user summary without secrets or password hashes (Step 16.3)."""
+
+    id: str
+    email: str
+    full_name: str
+    role: str
+    is_active: bool
+    is_verified: bool
+    is_admin: bool
+    assessment_count: int = 0
+    created_at: datetime
+    updated_at: datetime
+
+
+class AdminUserListResponse(BaseModel):
+    """Paginated list of user summaries for admin management (Step 16.3)."""
+
+    items: List[AdminUserSummary]
+    total: int
+    limit: int
+    offset: int
+    has_more: bool
+
+
+class AdminUserUpdateRequest(BaseModel):
+    """Request payload for toggling user activation or verification flags (Step 16.3)."""
+
+    is_active: Optional[bool] = None
+    is_verified: Optional[bool] = None
+
+    @model_validator(mode="after")
+    def validate_non_empty_patch(self) -> "AdminUserUpdateRequest":
+        if self.is_active is None and self.is_verified is None:
+            raise ValueError("At least one of 'is_active' or 'is_verified' must be provided.")
+        return self
+
+
+class AdminDoctorListResponse(BaseModel):
+    """Paginated list of doctor directory entries for admin curation (Step 16.3)."""
+
+    items: List[DoctorResponse]
+    total: int
+    limit: int
+    offset: int
+    has_more: bool
+
+
+class AdminDoctorVerifyRequest(BaseModel):
+    """Permitted fields for admin clinician verification and curation (Step 16.3)."""
+
+    specialty: Optional[str] = Field(None, min_length=1, max_length=100)
+    hospital_clinic: Optional[str] = Field(None, min_length=1, max_length=255)
+    city: Optional[str] = Field(None, min_length=1, max_length=100)
+    area: Optional[str] = Field(None, min_length=1, max_length=150)
+    latitude: Optional[float] = Field(None, ge=-90.0, le=90.0)
+    longitude: Optional[float] = Field(None, ge=-180.0, le=180.0)
+    is_verified: Optional[bool] = None
+    is_active: Optional[bool] = None
+
+
+class AdminDoctorPurgeSyntheticResponse(BaseModel):
+    """Result of purging synthetic doctor directory records (Step 16.3)."""
+
+    deleted_count: int
+    audit_log_id: str
+
+
+class AdminDoctorImportRequest(BaseModel):
+    """Batch JSON import payload for doctor directory entries (Step 16.3)."""
+
+    doctors: List[Dict[str, Any]] = Field(..., min_length=1, max_length=1000)
+
+
+class AdminDoctorImportError(BaseModel):
+    """Per-row validation error during batch doctor import."""
+
+    index: int
+    id: str | None = None
+    error: str
+
+
+class AdminDoctorImportResponse(BaseModel):
+    """Summary of validated batch doctor import (Step 16.3)."""
+
+    inserted: int
+    updated: int
+    skipped: int
+    failed: int
+    errors: List[AdminDoctorImportError] = Field(default_factory=list)
     audit_log_id: str

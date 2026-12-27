@@ -6,7 +6,7 @@ constructs, strictly preventing raw SQL string concatenation.
 
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
-from sqlalchemy import String, cast, func, or_, select, text, update
+from sqlalchemy import String, cast, delete, func, or_, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -1384,4 +1384,138 @@ class AdminSystemRepository:
 
         self.db.commit()
         return repaired_ids, stale_invalidated
+
+
+class AdminDirectoryRepository:
+    """Admin user and doctor directory persistence operations (Step 16.3)."""
+
+    def __init__(self, db: Session, cache: Optional[CacheManager] = None):
+        self.db = db
+        self.cache = cache or CacheManager.get_instance()
+
+    def list_users(
+        self,
+        *,
+        q: Optional[str] = None,
+        is_active: Optional[bool] = None,
+        is_verified: Optional[bool] = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> Tuple[List[Tuple[User, int]], int]:
+        safe_limit = max(1, min(limit, 500))
+        safe_offset = max(0, offset)
+
+        filters = []
+        if q and q.strip():
+            pattern = f"%{q.strip()}%"
+            filters.append(or_(User.email.ilike(pattern), User.full_name.ilike(pattern)))
+        if is_active is not None:
+            filters.append(User.is_active.is_(is_active))
+        if is_verified is not None:
+            filters.append(User.is_verified.is_(is_verified))
+
+        count_stmt = select(func.count(User.id))
+        if filters:
+            count_stmt = count_stmt.where(*filters)
+        total = int(self.db.scalar(count_stmt) or 0)
+
+        data_stmt = (
+            select(User, func.count(AnalysisSession.id).label("assessment_count"))
+            .outerjoin(AnalysisSession, AnalysisSession.user_id == User.id)
+        )
+        if filters:
+            data_stmt = data_stmt.where(*filters)
+        data_stmt = (
+            data_stmt.group_by(User.id)
+            .order_by(User.created_at.desc(), User.id.desc())
+            .offset(safe_offset)
+            .limit(safe_limit)
+        )
+        rows = [(user, int(count or 0)) for user, count in self.db.execute(data_stmt).all()]
+        return rows, total
+
+    def get_user_with_assessment_count(self, user_id: str) -> Optional[Tuple[User, int]]:
+        stmt = (
+            select(User, func.count(AnalysisSession.id).label("assessment_count"))
+            .outerjoin(AnalysisSession, AnalysisSession.user_id == User.id)
+            .where(User.id == user_id)
+            .group_by(User.id)
+        )
+        row = self.db.execute(stmt).first()
+        if row is None:
+            return None
+        return row[0], int(row[1] or 0)
+
+    def update_user_flags(
+        self,
+        user_id: str,
+        *,
+        is_active: Optional[bool] = None,
+        is_verified: Optional[bool] = None,
+    ) -> Optional[Tuple[User, int]]:
+        user = self.db.scalars(select(User).where(User.id == user_id)).first()
+        if user is None:
+            return None
+        if is_active is not None:
+            user.is_active = is_active
+        if is_verified is not None:
+            user.is_verified = is_verified
+        self.db.commit()
+        self.db.refresh(user)
+        # Immediately invalidate cached JWT identity so deactivation takes effect right away
+        self.cache.delete(self.cache.build_key("db", "user", user_id))
+        return self.get_user_with_assessment_count(user_id)
+
+    def list_doctors(
+        self,
+        *,
+        is_verified: Optional[bool] = None,
+        is_synthetic: Optional[bool] = None,
+        is_active: Optional[bool] = None,
+        specialty: Optional[str] = None,
+        city: Optional[str] = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> Tuple[List[Doctor], int]:
+        safe_limit = max(1, min(limit, 500))
+        safe_offset = max(0, offset)
+
+        filters = []
+        if is_verified is not None:
+            filters.append(Doctor.is_verified.is_(is_verified))
+        if is_synthetic is not None:
+            filters.append(Doctor.is_synthetic.is_(is_synthetic))
+        if is_active is not None:
+            filters.append(Doctor.is_active.is_(is_active))
+        if specialty and specialty.strip():
+            norm = normalize_specialty_name(specialty)
+            filters.append(
+                or_(
+                    Doctor.specialty_normalized == norm,
+                    Doctor.specialty.ilike(f"%{specialty.strip()}%"),
+                )
+            )
+        if city and city.strip():
+            filters.append(Doctor.city.ilike(f"%{city.strip()}%"))
+
+        count_stmt = select(func.count(Doctor.id))
+        if filters:
+            count_stmt = count_stmt.where(*filters)
+        total = int(self.db.scalar(count_stmt) or 0)
+
+        data_stmt = select(Doctor)
+        if filters:
+            data_stmt = data_stmt.where(*filters)
+        data_stmt = (
+            data_stmt.order_by(Doctor.updated_at.desc(), Doctor.name.asc())
+            .offset(safe_offset)
+            .limit(safe_limit)
+        )
+        items = list(self.db.scalars(data_stmt).all())
+        return items, total
+
+    def purge_synthetic_doctors(self) -> int:
+        res = self.db.execute(delete(Doctor).where(Doctor.is_synthetic.is_(True)))
+        self.db.commit()
+        return int(res.rowcount or 0)
 
