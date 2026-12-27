@@ -17,7 +17,17 @@ from app.schemas.admin import (
     AdminDoctorListResponse,
     AdminDoctorPurgeSyntheticResponse,
     AdminDoctorVerifyRequest,
+    AdminLlmTelemetryResponse,
+    AdminMlModelsResponse,
+    AdminMlRetrainRequest,
+    AdminMlRetrainResponse,
+    AdminModelActivateResponse,
+    AdminNlpSynonymReviewRequest,
+    AdminNlpSynonymReviewResponse,
+    AdminNlpUnmappedPhrasesResponse,
     AdminOverviewResponse,
+    AdminWorkerJobDagResponse,
+    AdminWorkersResponse,
     AdminUserListResponse,
     AdminUserSummary,
     AdminUserUpdateRequest,
@@ -42,6 +52,14 @@ from app.services.admin.clinical_audit_service import (
     get_trajectory_calibration,
     list_flagged_sessions,
 )
+from app.services.admin.ml_telemetry_service import (
+    activate_ml_model,
+    get_llm_telemetry,
+    get_ml_models_and_feedback,
+    list_unmapped_nlp_phrases,
+    review_nlp_synonym,
+    trigger_ml_retrain,
+)
 from app.services.admin.directory_service import (
     SelfDeactivationError,
     import_doctors,
@@ -55,6 +73,10 @@ from app.services.admin.system_service import (
     flush_cache,
     get_db_and_cache_health,
     repair_stuck_sessions,
+)
+from app.services.admin.worker_telemetry_service import (
+    get_worker_job_dag,
+    get_workers_telemetry,
 )
 
 router = APIRouter(
@@ -408,3 +430,157 @@ def admin_counterfactuals_summary(
 ) -> CounterfactualsSummaryResponse:
     """Return read-only summary of counterfactual scenarios with is_clinically_validated=False preserved."""
     return get_counterfactuals_summary(db)
+
+
+@router.get(
+    "/ml/models",
+    response_model=AdminMlModelsResponse,
+    summary="List trained ML models and diagnostic feedback review queue (Step 16.5)",
+)
+def admin_list_ml_models(
+    unprocessed_only: bool = Query(default=False),
+    target_disease: Optional[str] = Query(default=None),
+    feedback_limit: int = Query(default=50, ge=1, le=500),
+    feedback_offset: int = Query(default=0, ge=0),
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> AdminMlModelsResponse:
+    """Return ML model registry metadata and pseudonymous diagnostic feedback queue."""
+    return get_ml_models_and_feedback(
+        db,
+        unprocessed_only=unprocessed_only,
+        target_disease=target_disease,
+        feedback_limit=feedback_limit,
+        feedback_offset=feedback_offset,
+    )
+
+
+@router.post(
+    "/ml/models/{model_id}/activate",
+    response_model=AdminModelActivateResponse,
+    summary="Activate a specific trained ML model version (Step 16.5)",
+)
+def admin_activate_ml_model(
+    model_id: str,
+    current_admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> AdminModelActivateResponse:
+    """Switch the active model version for its target disease and write an AdminAuditLog."""
+    try:
+        return activate_ml_model(db, admin_user_id=current_admin.id, model_id=model_id)
+    except LookupError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+
+
+@router.post(
+    "/ml/retrain",
+    response_model=AdminMlRetrainResponse,
+    summary="Trigger gated active-learning ML retraining (Step 16.5)",
+)
+def admin_trigger_ml_retrain(
+    payload: AdminMlRetrainRequest,
+    current_admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> AdminMlRetrainResponse:
+    """Trigger continuous retraining (or dry-run preview) and record an AdminAuditLog."""
+    try:
+        return trigger_ml_retrain(
+            db,
+            admin_user_id=current_admin.id,
+            target_disease=payload.target_disease,
+            min_samples=payload.min_samples,
+            dry_run=payload.dry_run,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
+
+
+@router.get(
+    "/nlp/unmapped-phrases",
+    response_model=AdminNlpUnmappedPhrasesResponse,
+    summary="List candidate unmapped NLP symptom phrases (Step 16.5)",
+)
+def admin_list_unmapped_phrases(
+    limit: int = Query(default=50, ge=1, le=200),
+    _: User = Depends(require_admin),
+) -> AdminNlpUnmappedPhrasesResponse:
+    """Inspect unmapped symptom phrases pending clinician/admin synonym review."""
+    return list_unmapped_nlp_phrases(limit=limit)
+
+
+@router.post(
+    "/nlp/synonyms/approve",
+    response_model=AdminNlpSynonymReviewResponse,
+    summary="Approve or reject dynamic NLP symptom ontology synonyms (Step 16.5)",
+)
+def admin_review_nlp_synonym(
+    payload: AdminNlpSynonymReviewRequest,
+    current_admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> AdminNlpSynonymReviewResponse:
+    """Approve or reject an unmapped symptom phrase in dynamic ontology and write an AdminAuditLog."""
+    try:
+        return review_nlp_synonym(
+            db,
+            admin_user_id=current_admin.id,
+            phrase=payload.phrase,
+            action=payload.action,
+            canonical_symptom=payload.canonical_symptom,
+            clinical_notes=payload.clinical_notes,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
+
+
+@router.get(
+    "/telemetry/llm",
+    response_model=AdminLlmTelemetryResponse,
+    summary="Aggregated LLM request volume, latency, error, and fallback telemetry (Step 16.5)",
+)
+def admin_llm_telemetry(
+    _: User = Depends(require_admin),
+) -> AdminLlmTelemetryResponse:
+    """Return aggregated LLM execution metrics across Groq, Gemini, Ollama, and Mock providers."""
+    return get_llm_telemetry()
+
+
+@router.get(
+    "/workers",
+    response_model=AdminWorkersResponse,
+    summary="List registered/live Celery and LangGraph workers (Step 16.6)",
+)
+def admin_list_workers(
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> AdminWorkersResponse:
+    """Return unified worker status backed by celery_health_check() and LangGraph session state."""
+    return get_workers_telemetry(db)
+
+
+@router.get(
+    "/workers/jobs/{job_id}",
+    response_model=AdminWorkerJobDagResponse,
+    summary="Return task/agent execution DAG nodes and edges for React Flow (Step 16.6)",
+)
+def admin_worker_job_dag(
+    job_id: str,
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> AdminWorkerJobDagResponse:
+    """Return React Flow compatible execution DAG for an analysis job without patient PII."""
+    try:
+        return get_worker_job_dag(db, job_id=job_id)
+    except LookupError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
