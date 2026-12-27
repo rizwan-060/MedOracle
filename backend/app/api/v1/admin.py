@@ -23,14 +23,24 @@ from app.schemas.admin import (
     AdminUserUpdateRequest,
     CacheFlushRequest,
     CacheFlushResponse,
+    CounterfactualsSummaryResponse,
+    FlaggedSessionListResponse,
     RepairSessionsRequest,
     RepairSessionsResponse,
+    SessionAuditDetailResponse,
+    TrajectoryCalibrationResponse,
 )
 from app.schemas.doctor import DoctorResponse
 from app.services.admin.audit_service import (
     export_admin_audit_logs_csv,
     get_admin_overview,
     list_admin_audit_logs,
+)
+from app.services.admin.clinical_audit_service import (
+    get_counterfactuals_summary,
+    get_session_audit,
+    get_trajectory_calibration,
+    list_flagged_sessions,
 )
 from app.services.admin.directory_service import (
     SelfDeactivationError,
@@ -325,3 +335,76 @@ def admin_import_doctors(
         admin_user_id=current_admin.id,
         records=records,
     )
+
+
+@router.get(
+    "/sessions/flagged",
+    response_model=FlaggedSessionListResponse,
+    summary="Pseudonymous queue of flagged analysis sessions for safety oversight (Step 16.4)",
+)
+def admin_flagged_sessions(
+    reason: Optional[str] = Query(default=None),
+    min_doubt: float = Query(default=0.5, ge=0.0, le=1.0),
+    urgency_level: Optional[str] = Query(default=None),
+    session_status: Optional[str] = Query(default=None, alias="status"),
+    limit: int = Query(default=50, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> FlaggedSessionListResponse:
+    """List flagged sessions (dissent, divergence, high epistemic doubt, safety warnings) without PII."""
+    return list_flagged_sessions(
+        db,
+        reason=reason,
+        min_doubt=min_doubt,
+        urgency_level=urgency_level,
+        status=session_status,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get(
+    "/sessions/{session_id}/audit",
+    response_model=SessionAuditDetailResponse,
+    summary="Read-only pseudonymous session audit bundle (Step 16.4)",
+)
+def admin_session_audit(
+    session_id: str,
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> SessionAuditDetailResponse:
+    """Return pseudonymous patient_ref, AgentOutputs, DebateEvents, reasoning graph, and consensus verdict."""
+    try:
+        return get_session_audit(db, session_id=session_id)
+    except LookupError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+
+
+@router.get(
+    "/trajectory/calibration",
+    response_model=TrajectoryCalibrationResponse,
+    summary="Aggregated trajectory forecast calibration drift summary (Step 16.4)",
+)
+def admin_trajectory_calibration(
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> TrajectoryCalibrationResponse:
+    """Compare persisted disease trajectory forecasts against subsequent observed outcomes."""
+    return get_trajectory_calibration(db)
+
+
+@router.get(
+    "/counterfactuals/summary",
+    response_model=CounterfactualsSummaryResponse,
+    summary="Aggregated counterfactual scenario oversight summary (Step 16.4)",
+)
+def admin_counterfactuals_summary(
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> CounterfactualsSummaryResponse:
+    """Return read-only summary of counterfactual scenarios with is_clinically_validated=False preserved."""
+    return get_counterfactuals_summary(db)
