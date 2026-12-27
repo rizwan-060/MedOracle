@@ -4,13 +4,15 @@ Encapsulates all database persistence operations using SQLAlchemy 2.0 select/ins
 constructs, strictly preventing raw SQL string concatenation.
 """
 
-from typing import Any, Dict, List, Optional
-from sqlalchemy import func, or_, select, update
+from datetime import datetime
+from typing import Any, Dict, List, Optional, Tuple
+from sqlalchemy import String, cast, delete, func, or_, select, text, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.cache import CacheManager
 from app.database.models import (
+    AdminAuditLog,
     AgentOutput,
     AnalysisSession,
     CounterfactualScenarioRecord,
@@ -53,15 +55,56 @@ class UserRepository:
         stmt = select(User).where(User.email == email.lower())
         return self.db.scalars(stmt).first()
 
-    def create(self, email: str, hashed_password: str, full_name: str) -> User:
+    def create(
+        self,
+        email: str,
+        hashed_password: str,
+        full_name: str,
+        *,
+        role: str = "patient",
+        is_admin: bool = False,
+        is_verified: bool = False,
+    ) -> User:
         user = User(
             email=email.lower(),
             hashed_password=hashed_password,
             full_name=full_name,
+            role=role,
+            is_admin=is_admin,
+            is_verified=is_verified,
         )
         self.db.add(user)
         self.db.commit()
         self.db.refresh(user)
+        return user
+
+    def set_admin_role(
+        self,
+        user_id: str,
+        *,
+        hashed_password: Optional[str] = None,
+        full_name: Optional[str] = None,
+        is_admin: bool = True,
+        role: str = "admin",
+        is_verified: bool = True,
+        is_active: bool = True,
+    ) -> Optional[User]:
+        """CLI-only helper to promote or update an admin account and invalidate identity cache."""
+        stmt = select(User).where(User.id == user_id)
+        user = self.db.scalars(stmt).first()
+        if user is None:
+            return None
+        user.is_admin = is_admin
+        user.role = role
+        user.is_verified = is_verified
+        user.is_active = is_active
+        if hashed_password is not None:
+            user.hashed_password = hashed_password
+        if full_name is not None:
+            user.full_name = full_name
+        self.db.commit()
+        self.db.refresh(user)
+        self.cache.delete(self.cache.build_key("db", "user", user_id))
         return user
 
 
@@ -1021,4 +1064,621 @@ class CounterfactualScenarioRepository:
         self.db.delete(rec)
         self.db.commit()
         return True
+
+
+class AdminAuditLogRepository:
+    """Append-only repository for immutable AdminAuditLog records (Step 16.1)."""
+
+    def __init__(self, db: Session):
+        self.db = db
+
+    def create(
+        self,
+        *,
+        admin_user_id: str,
+        action: str,
+        target_type: str,
+        target_id: Optional[str] = None,
+        details: Optional[Dict[str, Any]] = None,
+        outcome: str = "success",
+    ) -> AdminAuditLog:
+        entry = AdminAuditLog(
+            admin_user_id=admin_user_id,
+            action=action,
+            target_type=target_type,
+            target_id=target_id,
+            details=details or {},
+            outcome=outcome,
+        )
+        self.db.add(entry)
+        self.db.commit()
+        self.db.refresh(entry)
+        return entry
+
+    def _apply_filters(
+        self,
+        stmt: Any,
+        *,
+        action: Optional[str] = None,
+        admin_user_id: Optional[str] = None,
+        target_type: Optional[str] = None,
+        from_date: Optional[datetime] = None,
+        to_date: Optional[datetime] = None,
+    ) -> Any:
+        if action and action.strip():
+            stmt = stmt.where(AdminAuditLog.action == action.strip())
+        if admin_user_id and admin_user_id.strip():
+            stmt = stmt.where(AdminAuditLog.admin_user_id == admin_user_id.strip())
+        if target_type and target_type.strip():
+            stmt = stmt.where(AdminAuditLog.target_type == target_type.strip())
+        if from_date is not None:
+            stmt = stmt.where(AdminAuditLog.created_at >= from_date)
+        if to_date is not None:
+            stmt = stmt.where(AdminAuditLog.created_at <= to_date)
+        return stmt
+
+    def list_logs(
+        self,
+        *,
+        action: Optional[str] = None,
+        admin_user_id: Optional[str] = None,
+        target_type: Optional[str] = None,
+        from_date: Optional[datetime] = None,
+        to_date: Optional[datetime] = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> Tuple[List[AdminAuditLog], int]:
+        safe_limit = max(1, min(limit, 500))
+        safe_offset = max(0, offset)
+
+        count_stmt = self._apply_filters(
+            select(func.count(AdminAuditLog.id)),
+            action=action,
+            admin_user_id=admin_user_id,
+            target_type=target_type,
+            from_date=from_date,
+            to_date=to_date,
+        )
+        total = int(self.db.scalar(count_stmt) or 0)
+
+        data_stmt = (
+            self._apply_filters(
+                select(AdminAuditLog),
+                action=action,
+                admin_user_id=admin_user_id,
+                target_type=target_type,
+                from_date=from_date,
+                to_date=to_date,
+            )
+            .order_by(AdminAuditLog.created_at.desc(), AdminAuditLog.id.desc())
+            .offset(safe_offset)
+            .limit(safe_limit)
+        )
+        items = list(self.db.scalars(data_stmt).all())
+        return items, total
+
+    def list_recent(self, limit: int = 10) -> List[AdminAuditLog]:
+        items, _ = self.list_logs(limit=limit, offset=0)
+        return items
+
+
+class AdminOverviewRepository:
+    """Read-only database queries for the admin operational overview (Step 16.1)."""
+
+    def __init__(self, db: Session):
+        self.db = db
+
+    def ping_db(self) -> bool:
+        try:
+            self.db.execute(text("SELECT 1"))
+            return True
+        except Exception:
+            return False
+
+    def get_session_counts(self, stuck_cutoff: datetime) -> Dict[str, int]:
+        active = int(
+            self.db.scalar(
+                select(func.count(AnalysisSession.id)).where(
+                    AnalysisSession.status.in_(["pending", "running"])
+                )
+            )
+            or 0
+        )
+        stuck = int(
+            self.db.scalar(
+                select(func.count(AnalysisSession.id)).where(
+                    AnalysisSession.status == "running",
+                    AnalysisSession.updated_at < stuck_cutoff,
+                )
+            )
+            or 0
+        )
+        flagged = int(
+            self.db.scalar(
+                select(func.count(AnalysisSession.id)).where(
+                    or_(
+                        AnalysisSession.has_minority_dissent.is_(True),
+                        AnalysisSession.status == "failed",
+                    )
+                )
+            )
+            or 0
+        )
+        return {
+            "active_sessions": active,
+            "stuck_sessions": stuck,
+            "flagged_sessions": flagged,
+        }
+
+
+class AdminSystemRepository:
+    """Database health, integrity checks, and safe session remediation (Step 16.2)."""
+
+    def __init__(self, db: Session):
+        self.db = db
+
+    def ping_db(self) -> bool:
+        try:
+            self.db.execute(text("SELECT 1"))
+            return True
+        except Exception:
+            return False
+
+    def get_alembic_current_revision(self) -> Optional[str]:
+        try:
+            from alembic.migration import MigrationContext
+
+            conn = self.db.connection()
+            context = MigrationContext.configure(conn)
+            return context.get_current_revision()
+        except Exception:
+            return None
+
+    def count_stuck_sessions(self, stuck_cutoff: datetime) -> int:
+        return int(
+            self.db.scalar(
+                select(func.count(AnalysisSession.id)).where(
+                    AnalysisSession.status == "running",
+                    AnalysisSession.updated_at < stuck_cutoff,
+                )
+            )
+            or 0
+        )
+
+    def get_integrity_summary(self) -> Dict[str, int]:
+        sessions_missing_user = int(
+            self.db.scalar(
+                select(func.count(AnalysisSession.id)).where(
+                    ~AnalysisSession.user_id.in_(select(User.id))
+                )
+            )
+            or 0
+        )
+        agent_outputs_missing_session = int(
+            self.db.scalar(
+                select(func.count(AgentOutput.id)).where(
+                    ~AgentOutput.analysis_session_id.in_(select(AnalysisSession.id))
+                )
+            )
+            or 0
+        )
+        risk_results_unlinked_session = int(
+            self.db.scalar(
+                select(func.count(RiskResult.id)).where(
+                    RiskResult.analysis_session_id.is_not(None),
+                    ~RiskResult.analysis_session_id.in_(select(AnalysisSession.id)),
+                )
+            )
+            or 0
+        )
+        completed_sessions_missing_verdict = int(
+            self.db.scalar(
+                select(func.count(AnalysisSession.id)).where(
+                    AnalysisSession.status == "completed",
+                    or_(
+                        AnalysisSession.consensus_verdict.is_(None),
+                        cast(AnalysisSession.consensus_verdict, String) == "null",
+                    ),
+                )
+            )
+            or 0
+        )
+        sessions_with_stale_graph_hash = int(
+            self.db.scalar(
+                select(func.count(AnalysisSession.id)).where(
+                    AnalysisSession.status != "completed",
+                    AnalysisSession.reasoning_graph_source_hash.is_not(None),
+                )
+            )
+            or 0
+        )
+        doctors_invalid_coordinates = int(
+            self.db.scalar(
+                select(func.count(Doctor.id)).where(
+                    or_(
+                        (Doctor.latitude.is_not(None) & ((Doctor.latitude < -90.0) | (Doctor.latitude > 90.0))),
+                        (Doctor.longitude.is_not(None) & ((Doctor.longitude < -180.0) | (Doctor.longitude > 180.0))),
+                        (Doctor.latitude.is_(None) & Doctor.longitude.is_not(None)),
+                        (Doctor.latitude.is_not(None) & Doctor.longitude.is_(None)),
+                    )
+                )
+            )
+            or 0
+        )
+        total_anomalies = (
+            sessions_missing_user
+            + agent_outputs_missing_session
+            + risk_results_unlinked_session
+            + completed_sessions_missing_verdict
+            + sessions_with_stale_graph_hash
+            + doctors_invalid_coordinates
+        )
+        return {
+            "sessions_missing_user": sessions_missing_user,
+            "agent_outputs_missing_session": agent_outputs_missing_session,
+            "risk_results_unlinked_session": risk_results_unlinked_session,
+            "completed_sessions_missing_verdict": completed_sessions_missing_verdict,
+            "sessions_with_stale_graph_hash": sessions_with_stale_graph_hash,
+            "doctors_invalid_coordinates": doctors_invalid_coordinates,
+            "total_anomalies": total_anomalies,
+        }
+
+    def list_stuck_sessions(self, stuck_cutoff: datetime) -> List[AnalysisSession]:
+        stmt = (
+            select(AnalysisSession)
+            .where(
+                AnalysisSession.status == "running",
+                AnalysisSession.updated_at < stuck_cutoff,
+            )
+            .order_by(AnalysisSession.updated_at.asc(), AnalysisSession.id.asc())
+        )
+        return list(self.db.scalars(stmt).all())
+
+    def count_stale_graph_hashes(self) -> int:
+        return int(
+            self.db.scalar(
+                select(func.count(AnalysisSession.id)).where(
+                    AnalysisSession.status != "completed",
+                    AnalysisSession.reasoning_graph_source_hash.is_not(None),
+                )
+            )
+            or 0
+        )
+
+    def repair_stuck_sessions(
+        self,
+        *,
+        stuck_cutoff: datetime,
+        timeout_minutes: int,
+        invalidate_stale_hashes: bool = True,
+        now: datetime,
+    ) -> Tuple[List[str], int]:
+        stuck_sessions = self.list_stuck_sessions(stuck_cutoff)
+        repaired_ids: List[str] = []
+        stale_invalidated = 0
+        timeout_msg = (
+            f"Session timed out after {timeout_minutes} minute(s) and was marked failed by admin remediation."
+        )
+
+        for session in stuck_sessions:
+            session.status = "failed"
+            session.current_phase = "failed"
+            session.error_message = timeout_msg
+            session.updated_at = now
+            if invalidate_stale_hashes and session.reasoning_graph_source_hash is not None:
+                session.reasoning_graph_source_hash = None
+                session.reasoning_graph_updated_at = None
+                stale_invalidated += 1
+            repaired_ids.append(session.id)
+
+        if invalidate_stale_hashes:
+            stale_stmt = select(AnalysisSession).where(
+                AnalysisSession.status != "completed",
+                AnalysisSession.reasoning_graph_source_hash.is_not(None),
+            )
+            for session in self.db.scalars(stale_stmt).all():
+                if session.id not in repaired_ids:
+                    session.reasoning_graph_source_hash = None
+                    session.reasoning_graph_updated_at = None
+                    stale_invalidated += 1
+
+        self.db.commit()
+        return repaired_ids, stale_invalidated
+
+
+class AdminDirectoryRepository:
+    """Admin user and doctor directory persistence operations (Step 16.3)."""
+
+    def __init__(self, db: Session, cache: Optional[CacheManager] = None):
+        self.db = db
+        self.cache = cache or CacheManager.get_instance()
+
+    def list_users(
+        self,
+        *,
+        q: Optional[str] = None,
+        is_active: Optional[bool] = None,
+        is_verified: Optional[bool] = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> Tuple[List[Tuple[User, int]], int]:
+        safe_limit = max(1, min(limit, 500))
+        safe_offset = max(0, offset)
+
+        filters = []
+        if q and q.strip():
+            pattern = f"%{q.strip()}%"
+            filters.append(or_(User.email.ilike(pattern), User.full_name.ilike(pattern)))
+        if is_active is not None:
+            filters.append(User.is_active.is_(is_active))
+        if is_verified is not None:
+            filters.append(User.is_verified.is_(is_verified))
+
+        count_stmt = select(func.count(User.id))
+        if filters:
+            count_stmt = count_stmt.where(*filters)
+        total = int(self.db.scalar(count_stmt) or 0)
+
+        data_stmt = (
+            select(User, func.count(AnalysisSession.id).label("assessment_count"))
+            .outerjoin(AnalysisSession, AnalysisSession.user_id == User.id)
+        )
+        if filters:
+            data_stmt = data_stmt.where(*filters)
+        data_stmt = (
+            data_stmt.group_by(User.id)
+            .order_by(User.created_at.desc(), User.id.desc())
+            .offset(safe_offset)
+            .limit(safe_limit)
+        )
+        rows = [(user, int(count or 0)) for user, count in self.db.execute(data_stmt).all()]
+        return rows, total
+
+    def get_user_with_assessment_count(self, user_id: str) -> Optional[Tuple[User, int]]:
+        stmt = (
+            select(User, func.count(AnalysisSession.id).label("assessment_count"))
+            .outerjoin(AnalysisSession, AnalysisSession.user_id == User.id)
+            .where(User.id == user_id)
+            .group_by(User.id)
+        )
+        row = self.db.execute(stmt).first()
+        if row is None:
+            return None
+        return row[0], int(row[1] or 0)
+
+    def update_user_flags(
+        self,
+        user_id: str,
+        *,
+        is_active: Optional[bool] = None,
+        is_verified: Optional[bool] = None,
+    ) -> Optional[Tuple[User, int]]:
+        user = self.db.scalars(select(User).where(User.id == user_id)).first()
+        if user is None:
+            return None
+        if is_active is not None:
+            user.is_active = is_active
+        if is_verified is not None:
+            user.is_verified = is_verified
+        self.db.commit()
+        self.db.refresh(user)
+        # Immediately invalidate cached JWT identity so deactivation takes effect right away
+        self.cache.delete(self.cache.build_key("db", "user", user_id))
+        return self.get_user_with_assessment_count(user_id)
+
+    def list_doctors(
+        self,
+        *,
+        is_verified: Optional[bool] = None,
+        is_synthetic: Optional[bool] = None,
+        is_active: Optional[bool] = None,
+        specialty: Optional[str] = None,
+        city: Optional[str] = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> Tuple[List[Doctor], int]:
+        safe_limit = max(1, min(limit, 500))
+        safe_offset = max(0, offset)
+
+        filters = []
+        if is_verified is not None:
+            filters.append(Doctor.is_verified.is_(is_verified))
+        if is_synthetic is not None:
+            filters.append(Doctor.is_synthetic.is_(is_synthetic))
+        if is_active is not None:
+            filters.append(Doctor.is_active.is_(is_active))
+        if specialty and specialty.strip():
+            norm = normalize_specialty_name(specialty)
+            filters.append(
+                or_(
+                    Doctor.specialty_normalized == norm,
+                    Doctor.specialty.ilike(f"%{specialty.strip()}%"),
+                )
+            )
+        if city and city.strip():
+            filters.append(Doctor.city.ilike(f"%{city.strip()}%"))
+
+        count_stmt = select(func.count(Doctor.id))
+        if filters:
+            count_stmt = count_stmt.where(*filters)
+        total = int(self.db.scalar(count_stmt) or 0)
+
+        data_stmt = select(Doctor)
+        if filters:
+            data_stmt = data_stmt.where(*filters)
+        data_stmt = (
+            data_stmt.order_by(Doctor.updated_at.desc(), Doctor.name.asc())
+            .offset(safe_offset)
+            .limit(safe_limit)
+        )
+        items = list(self.db.scalars(data_stmt).all())
+        return items, total
+
+    def purge_synthetic_doctors(self) -> int:
+        res = self.db.execute(delete(Doctor).where(Doctor.is_synthetic.is_(True)))
+        self.db.commit()
+        return int(res.rowcount or 0)
+
+
+class AdminClinicalAuditRepository:
+    """Read-only queries for pseudonymous debate audit and forecasting oversight (Step 16.4)."""
+
+    def __init__(self, db: Session):
+        self.db = db
+
+    def list_sessions_for_flag_review(
+        self,
+        *,
+        status: Optional[str] = None,
+        urgency_level: Optional[str] = None,
+        limit: int = 500,
+    ) -> List[AnalysisSession]:
+        safe_limit = max(1, min(limit, 1000))
+        stmt = select(AnalysisSession)
+        if status and status.strip():
+            stmt = stmt.where(AnalysisSession.status == status.strip())
+        if urgency_level and urgency_level.strip():
+            stmt = stmt.where(AnalysisSession.urgency_level == urgency_level.strip())
+        stmt = stmt.order_by(AnalysisSession.updated_at.desc(), AnalysisSession.created_at.desc()).limit(safe_limit)
+        return list(self.db.scalars(stmt).all())
+
+    def get_session_audit_bundle(
+        self, session_id: str
+    ) -> Optional[Tuple[AnalysisSession, List[AgentOutput], List[DebateEventRecord]]]:
+        session = self.db.scalars(
+            select(AnalysisSession).where(AnalysisSession.id == session_id)
+        ).first()
+        if session is None:
+            return None
+
+        agent_outputs = list(
+            self.db.scalars(
+                select(AgentOutput)
+                .where(AgentOutput.analysis_session_id == session_id)
+                .order_by(AgentOutput.round_number.asc(), AgentOutput.created_at.asc())
+            ).all()
+        )
+        debate_events = list(
+            self.db.scalars(
+                select(DebateEventRecord)
+                .where(DebateEventRecord.session_id == session_id)
+                .order_by(DebateEventRecord.sequence_number.asc())
+            ).all()
+        )
+        return session, agent_outputs, debate_events
+
+    def list_forecasts_with_observations(self) -> List[DiseaseTrajectoryForecast]:
+        stmt = (
+            select(DiseaseTrajectoryForecast)
+            .options(selectinload(DiseaseTrajectoryForecast.observations))
+            .order_by(DiseaseTrajectoryForecast.created_at.desc())
+        )
+        return list(self.db.scalars(stmt).all())
+
+    def list_counterfactual_scenarios(self, limit: int = 1000) -> List[CounterfactualScenarioRecord]:
+        safe_limit = max(1, min(limit, 2000))
+        stmt = (
+            select(CounterfactualScenarioRecord)
+            .order_by(CounterfactualScenarioRecord.created_at.desc())
+            .limit(safe_limit)
+        )
+        return list(self.db.scalars(stmt).all())
+
+
+class AdminMlRepository:
+    """Admin persistence queries for ML model registry and diagnostic feedback queue (Step 16.5)."""
+
+    def __init__(self, db: Session):
+        self.db = db
+
+    def list_models(self, limit: int = 100) -> List[TrainedModel]:
+        safe_limit = max(1, min(limit, 500))
+        stmt = (
+            select(TrainedModel)
+            .order_by(TrainedModel.is_active.desc(), TrainedModel.created_at.desc())
+            .limit(safe_limit)
+        )
+        return list(self.db.scalars(stmt).all())
+
+    def get_model_by_id(self, model_id: str) -> Optional[TrainedModel]:
+        return self.db.scalars(select(TrainedModel).where(TrainedModel.id == model_id)).first()
+
+    def activate_model(self, model_id: str) -> Optional[TrainedModel]:
+        target = self.get_model_by_id(model_id)
+        if target is None:
+            return None
+
+        self.db.execute(
+            update(TrainedModel)
+            .where(TrainedModel.target_disease == target.target_disease)
+            .values(is_active=False)
+        )
+        target.is_active = True
+        self.db.commit()
+        self.db.refresh(target)
+        return target
+
+    def list_feedbacks(
+        self,
+        *,
+        unprocessed_only: bool = False,
+        target_disease: Optional[str] = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> Tuple[List[DiagnosticFeedback], int, int]:
+        safe_limit = max(1, min(limit, 500))
+        safe_offset = max(0, offset)
+
+        filters = []
+        if unprocessed_only:
+            filters.append(DiagnosticFeedback.is_used_for_retraining.is_(False))
+        if target_disease and target_disease.strip():
+            filters.append(DiagnosticFeedback.target_disease == target_disease.strip())
+
+        count_stmt = select(func.count(DiagnosticFeedback.id))
+        if filters:
+            count_stmt = count_stmt.where(*filters)
+        total = int(self.db.scalar(count_stmt) or 0)
+
+        pending_count = int(
+            self.db.scalar(
+                select(func.count(DiagnosticFeedback.id)).where(
+                    DiagnosticFeedback.is_used_for_retraining.is_(False)
+                )
+            )
+            or 0
+        )
+
+        data_stmt = select(DiagnosticFeedback)
+        if filters:
+            data_stmt = data_stmt.where(*filters)
+        data_stmt = (
+            data_stmt.order_by(DiagnosticFeedback.created_at.desc())
+            .offset(safe_offset)
+            .limit(safe_limit)
+        )
+        items = list(self.db.scalars(data_stmt).all())
+        return items, total, pending_count
+
+
+class AdminWorkerRepository:
+    """Read-only queries for worker status and job DAG telemetry (Step 16.6)."""
+
+    def __init__(self, db: Session):
+        self.db = db
+
+    def list_active_sessions(self, limit: int = 100) -> List[AnalysisSession]:
+        safe_limit = max(1, min(limit, 500))
+        stmt = (
+            select(AnalysisSession)
+            .where(AnalysisSession.status.in_(["pending", "running", "retrying"]))
+            .order_by(AnalysisSession.updated_at.desc())
+            .limit(safe_limit)
+        )
+        return list(self.db.scalars(stmt).all())
+
+    def get_job_bundle(
+        self, job_id: str
+    ) -> Optional[Tuple[AnalysisSession, List[AgentOutput], List[DebateEventRecord]]]:
+        return AdminClinicalAuditRepository(self.db).get_session_audit_bundle(job_id)
 

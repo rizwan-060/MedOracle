@@ -29,6 +29,8 @@ coverage/
 *.iml
 
 # Design references (large exported HTML bundles, not source)
+designs-refs/
+design_refs/
 frontend/design_refs/
 
 # IDE

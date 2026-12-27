@@ -63,6 +63,8 @@ class User(Base):
     full_name = Column(String(255), nullable=False)
     is_active = Column(Boolean, default=True, nullable=False)
     is_verified = Column(Boolean, default=False, nullable=False)
+    role = Column(String(30), default="patient", nullable=False, index=True)
+    is_admin = Column(Boolean, default=False, nullable=False, index=True)
     created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
     updated_at = Column(
         DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
@@ -591,4 +593,23 @@ class CounterfactualScenarioRecord(Base):
     scenario_payload = Column(JSON, nullable=False)
 
     created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class AdminAuditLog(Base):
+    """Immutable append-only audit trail for administrative actions (Step 16.1)."""
+
+    __tablename__ = "admin_audit_logs"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    admin_user_id = Column(
+        String(36), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    action = Column(String(100), nullable=False, index=True)
+    target_type = Column(String(100), nullable=False, index=True)
+    target_id = Column(String(100), nullable=True, index=True)
+    details = Column(JSON, default=dict, nullable=False)
+    outcome = Column(String(20), default="success", nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False, index=True)
+
+    admin_user = relationship("User")
 

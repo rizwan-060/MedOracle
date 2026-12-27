@@ -12,6 +12,9 @@ from fastapi import BackgroundTasks
 from sqlalchemy.orm import Session
 
 from app.agents.explainability_agent import compute_source_hash
+from app.clinical.cardiovascular import calculate_framingham_10yr_cvd
+from app.clinical.diabetes import calculate_findrisc_score
+from app.clinical.kidney import calculate_ckd_epi_2021
 from app.core.redis import RedisSessionAndDebateStore
 from app.database.models import AgentOutput, AnalysisSession, User
 from app.database.repositories import (
@@ -246,25 +249,122 @@ def run_full_patient_analysis(
     lab_data: Dict[str, Any] = (
         dict(latest_lab.biomarkers) if latest_lab and latest_lab.biomarkers else {}
     )
-    ml_predictions: Dict[str, Any] = patient_assessment or {}
+    ml_predictions: Dict[str, Any] = dict(patient_assessment) if isinstance(patient_assessment, dict) else {}
     clinical_scores: Dict[str, Any] = {}
+
+    def _extract_risk_pct(block: Any) -> Optional[float]:
+        if not isinstance(block, dict):
+            return None
+        if block.get("risk_percentage") is not None:
+            return round(float(block["risk_percentage"]), 2)
+        if block.get("probability") is not None:
+            return round(float(block["probability"]) * 100.0, 2)
+        return None
+
     if isinstance(patient_assessment, dict):
         cardio = patient_assessment.get("cardiovascular")
         diab = patient_assessment.get("diabetes")
-        if isinstance(cardio, dict):
-            if cardio.get("risk_percentage") is not None:
-                clinical_scores["cardiovascular_risk_percent"] = float(cardio["risk_percentage"])
-            elif cardio.get("probability") is not None:
-                clinical_scores["cardiovascular_risk_percent"] = round(
-                    float(cardio["probability"]) * 100.0, 2
+        diff = patient_assessment.get("differential_diagnosis")
+
+        cardio_pct = _extract_risk_pct(cardio)
+        if cardio_pct is not None:
+            clinical_scores["cardiovascular_risk_percent"] = cardio_pct
+            ml_predictions["cardiovascular_risk_percent"] = cardio_pct
+            if isinstance(cardio, dict) and cardio.get("risk_tier"):
+                ml_predictions["cardiovascular_risk_category"] = cardio["risk_tier"]
+
+        diab_pct = _extract_risk_pct(diab)
+        if diab_pct is not None:
+            clinical_scores["diabetes_risk_percent"] = diab_pct
+            ml_predictions["diabetes_risk_percent"] = diab_pct
+            if isinstance(diab, dict) and diab.get("risk_tier"):
+                ml_predictions["diabetes_risk_category"] = diab["risk_tier"]
+
+        if isinstance(diff, dict) and isinstance(diff.get("top_candidates"), list):
+            ml_predictions["top_differential_conditions"] = diff["top_candidates"]
+
+    # Compute deterministic clinical scores from stored profile + labs when inputs exist
+    age_years = demographics.get("age")
+    raw_gender = str(demographics.get("gender") or "").strip().lower()
+    clinical_gender = "female" if raw_gender == "female" else ("male" if raw_gender == "male" else None)
+
+    if age_years is not None and clinical_gender is not None:
+        chronics = [str(c).lower() for c in history_data.get("chronic_conditions", [])]
+        meds_text = " ".join(str(m).lower() for m in history_data.get("current_medications", []))
+        has_htn = any("hypertension" in c or "high blood pressure" in c for c in chronics)
+        has_diab = any("diabetes" in c for c in chronics)
+        on_bp_meds = has_htn or any(
+            k in meds_text for k in ("amlodipine", "lisinopril", "losartan", "valsartan", "atenolol", "metoprolol")
+        )
+        is_smoker = demographics.get("smoking_status") == "current_smoker"
+
+        sbp = lab_data.get("systolic_bp")
+        tc = lab_data.get("total_cholesterol_mg_dl")
+        hdl = lab_data.get("hdl_cholesterol_mg_dl")
+        if 20 <= age_years <= 100 and sbp and tc and hdl:
+            try:
+                fram = calculate_framingham_10yr_cvd(
+                    age=int(age_years),
+                    gender=clinical_gender,  # type: ignore[arg-type]
+                    total_cholesterol_mg_dl=float(tc),
+                    hdl_cholesterol_mg_dl=float(hdl),
+                    systolic_bp=float(sbp),
+                    is_treated_for_hypertension=on_bp_meds,
+                    is_smoker=is_smoker,
+                    has_diabetes=has_diab,
                 )
-        if isinstance(diab, dict):
-            if diab.get("risk_percentage") is not None:
-                clinical_scores["diabetes_risk_percent"] = float(diab["risk_percentage"])
-            elif diab.get("probability") is not None:
-                clinical_scores["diabetes_risk_percent"] = round(
-                    float(diab["probability"]) * 100.0, 2
+                clinical_scores["framingham_risk_percent"] = fram["risk_score_percent"]
+                clinical_scores["framingham_risk_category"] = fram["risk_category"]
+            except Exception as exc:
+                logger.warning("Framingham computation skipped: %s", exc)
+
+        if 18 <= age_years <= 110:
+            try:
+                fam_text = " ".join(str(f).lower() for f in history_data.get("family_history", []))
+                if any(r in fam_text for r in ("father", "mother", "parent", "sibling", "brother", "sister")) and "diabetes" in fam_text:
+                    fam_diab = "first_degree"
+                elif "diabetes" in fam_text:
+                    fam_diab = "second_degree"
+                else:
+                    fam_diab = "none"
+
+                act = str(demographics.get("activity_level") or "").lower()
+                daily_act = act in ("moderate", "high")
+                daily_veg = bool(demographics.get("daily_fruit_veg_intake")) if demographics.get("daily_fruit_veg_intake") is not None else False
+                fbg = lab_data.get("fasting_blood_glucose_mg_dl")
+                hba1c = lab_data.get("hba1c_percent")
+                high_glu = has_diab or (fbg is not None and float(fbg) >= 100.0) or (hba1c is not None and float(hba1c) >= 5.7)
+
+                find = calculate_findrisc_score(
+                    age=int(age_years),
+                    gender=clinical_gender,  # type: ignore[arg-type]
+                    height_cm=demographics.get("height_cm"),
+                    weight_kg=demographics.get("weight_kg"),
+                    waist_circumference_cm=demographics.get("waist_circumference_cm"),
+                    physical_activity_30min_daily=daily_act,
+                    daily_fruit_veg_intake=daily_veg,
+                    takes_hypertension_meds=on_bp_meds,
+                    history_high_blood_glucose=high_glu,
+                    family_history_diabetes=fam_diab,  # type: ignore[arg-type]
                 )
+                clinical_scores["findrisc_score"] = find["total_score"]
+                clinical_scores["findrisc_risk_category"] = find["risk_category"]
+                clinical_scores["findrisc_risk_percent"] = find["ten_year_risk_percent_approx"]
+            except Exception as exc:
+                logger.warning("FINDRISC computation skipped: %s", exc)
+
+        creatinine = lab_data.get("serum_creatinine_mg_dl")
+        if 18 <= age_years <= 120 and creatinine:
+            try:
+                ckd = calculate_ckd_epi_2021(
+                    serum_creatinine_mg_dl=float(creatinine),
+                    age=int(age_years),
+                    gender=clinical_gender,  # type: ignore[arg-type]
+                )
+                clinical_scores["ckd_epi_egfr"] = ckd["egfr_ml_min_1_73m2"]
+                clinical_scores["ckd_stage"] = ckd["kdigo_stage"]
+            except Exception as exc:
+                logger.warning("CKD-EPI computation skipped: %s", exc)
 
     initial_state = create_initial_graph_state(
         patient_demographics=demographics,

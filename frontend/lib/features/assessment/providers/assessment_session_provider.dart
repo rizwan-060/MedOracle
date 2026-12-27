@@ -41,7 +41,11 @@ class AssessmentSessionState {
     if (cardio is Map<String, dynamic>) {
       final v = cardio['risk_percentage'];
       if (v is num) return v.toDouble();
+      final p = cardio['probability'];
+      if (p is num) return p.toDouble() * 100.0;
     }
+    final trajCurr = trajectory?['current_risk_percent'];
+    if (trajCurr is num) return trajCurr.toDouble();
     final score = analysisBundle?['consensus_score'];
     if (score is num) return score.toDouble();
     return null;
@@ -52,6 +56,8 @@ class AssessmentSessionState {
     if (diab is Map<String, dynamic>) {
       final v = diab['risk_percentage'];
       if (v is num) return v.toDouble();
+      final p = diab['probability'];
+      if (p is num) return p.toDouble() * 100.0;
     }
     return null;
   }
@@ -525,6 +531,7 @@ class AssessmentSessionController extends Notifier<AssessmentSessionState> {
       final runRes = await _api.postJson(
         '/api/v1/analysis/run',
         body: const <String, dynamic>{'include_consensus': true},
+        timeout: const Duration(seconds: 90),
       ) as Map<String, dynamic>;
 
       final assessmentJson =

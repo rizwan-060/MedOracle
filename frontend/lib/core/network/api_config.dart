@@ -11,6 +11,6 @@ class ApiConfig {
 
   static String get apiV1Base => '$baseUrl/api/v1';
 
-  static const Duration defaultTimeout = Duration(seconds: 15);
+  static const Duration defaultTimeout = Duration(seconds: 45);
 }
 
