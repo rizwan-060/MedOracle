@@ -18,6 +18,7 @@ import hashlib
 import json
 import logging
 import re
+import threading
 import time
 from typing import Any, Dict, List, Optional, Tuple, Type, TypeVar
 
@@ -43,6 +44,137 @@ from app.core.config import get_settings
 logger = logging.getLogger("llm_service")
 
 T = TypeVar("T", bound=BaseModel)
+
+
+# =============================================================================
+# Lightweight Thread-Safe LLM Telemetry Tracker (Step 16.5)
+# =============================================================================
+class LLMTelemetryTracker:
+    """Thread-safe in-memory telemetry accumulator for LLM requests, errors, and fallbacks."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self.reset()
+
+    def reset(self) -> None:
+        with self._lock:
+            self._total_requests = 0
+            self._cache_hits = 0
+            self._total_errors = 0
+            self._fallback_count = 0
+            self._rate_limit_count = 0
+            self._total_tokens = 0
+            self._latency_sum_ms = 0.0
+            self._latency_count = 0
+            self._providers: Dict[str, Dict[str, Any]] = {
+                name: {
+                    "requests": 0,
+                    "errors": 0,
+                    "rate_limits": 0,
+                    "total_tokens": 0,
+                    "latency_sum_ms": 0.0,
+                    "latency_count": 0,
+                }
+                for name in ("groq", "gemini", "ollama", "mock")
+            }
+
+    def _bucket(self, provider: str) -> Dict[str, Any]:
+        key = (provider or "mock").lower()
+        if key not in self._providers:
+            self._providers[key] = {
+                "requests": 0,
+                "errors": 0,
+                "rate_limits": 0,
+                "total_tokens": 0,
+                "latency_sum_ms": 0.0,
+                "latency_count": 0,
+            }
+        return self._providers[key]
+
+    def record_cache_hit(self, provider: str) -> None:
+        with self._lock:
+            self._total_requests += 1
+            self._cache_hits += 1
+            self._bucket(provider)["requests"] += 1
+
+    def record_success(
+        self,
+        provider: str,
+        *,
+        latency_ms: float = 0.0,
+        total_tokens: int = 0,
+        used_fallback: bool = False,
+    ) -> None:
+        with self._lock:
+            self._total_requests += 1
+            if used_fallback:
+                self._fallback_count += 1
+            self._total_tokens += max(0, int(total_tokens or 0))
+            self._latency_sum_ms += max(0.0, float(latency_ms or 0.0))
+            self._latency_count += 1
+
+            bucket = self._bucket(provider)
+            bucket["requests"] += 1
+            bucket["total_tokens"] += max(0, int(total_tokens or 0))
+            bucket["latency_sum_ms"] += max(0.0, float(latency_ms or 0.0))
+            bucket["latency_count"] += 1
+
+    def record_error(self, provider: str, *, is_rate_limit: bool = False) -> None:
+        with self._lock:
+            self._total_requests += 1
+            self._total_errors += 1
+            if is_rate_limit:
+                self._rate_limit_count += 1
+            bucket = self._bucket(provider)
+            bucket["requests"] += 1
+            bucket["errors"] += 1
+            if is_rate_limit:
+                bucket["rate_limits"] += 1
+
+    def snapshot(self) -> Dict[str, Any]:
+        with self._lock:
+            total = self._total_requests
+            error_rate = round(self._total_errors / total, 4) if total > 0 else 0.0
+            cache_hit_rate = round(self._cache_hits / total, 4) if total > 0 else 0.0
+            avg_latency = (
+                round(self._latency_sum_ms / self._latency_count, 2)
+                if self._latency_count > 0
+                else 0.0
+            )
+            providers_out: Dict[str, Dict[str, Any]] = {}
+            for name, b in self._providers.items():
+                p_avg = (
+                    round(b["latency_sum_ms"] / b["latency_count"], 2)
+                    if b["latency_count"] > 0
+                    else 0.0
+                )
+                providers_out[name] = {
+                    "requests": b["requests"],
+                    "errors": b["errors"],
+                    "rate_limits": b["rate_limits"],
+                    "total_tokens": b["total_tokens"],
+                    "avg_latency_ms": p_avg,
+                }
+            return {
+                "total_requests": total,
+                "cache_hits": self._cache_hits,
+                "cache_hit_rate": cache_hit_rate,
+                "total_errors": self._total_errors,
+                "error_rate": error_rate,
+                "fallback_count": self._fallback_count,
+                "rate_limit_count": self._rate_limit_count,
+                "avg_latency_ms": avg_latency,
+                "total_tokens": self._total_tokens,
+                "providers": providers_out,
+            }
+
+
+_LLM_TELEMETRY = LLMTelemetryTracker()
+
+
+def get_llm_telemetry_tracker() -> LLMTelemetryTracker:
+    """Return global thread-safe LLM telemetry tracker."""
+    return _LLM_TELEMETRY
 
 
 # =============================================================================
@@ -803,6 +935,7 @@ class LLMService:
                 logger.info("LLM text response cache HIT [%s]", cache_key)
                 cached_data["cached"] = True
                 cached_data["latency_ms"] = 0.0
+                _LLM_TELEMETRY.record_cache_hit(cached_data.get("provider", configured_provider))
                 return LLMResponse.model_validate(cached_data)
 
         # 2. Build execution chain with failover
@@ -864,6 +997,7 @@ class LLMService:
                         resp_dict["cached"] = True
                         resp_dict["latency_ms"] = 0.0
                         logger.info("LLM structured cache HIT for %s [%s]", schema.__name__, cache_key)
+                        _LLM_TELEMETRY.record_cache_hit(resp_dict.get("provider", configured_provider))
                         return obj, LLMResponse.model_validate(resp_dict)
                 except Exception as e:
                     logger.warning("Corrupted cached structured payload (%s); recomputing.", e)
@@ -937,7 +1071,7 @@ class LLMService:
     ) -> Tuple[LLMResponse, str]:
         errors: List[str] = []
 
-        for provider in chain:
+        for idx, provider in enumerate(chain):
             if not provider.is_available():
                 logger.debug("Provider '%s' unavailable (missing credentials); skipping.", provider.provider_name)
                 continue
@@ -951,8 +1085,15 @@ class LLMService:
                         temperature=temperature,
                         max_tokens=max_tokens,
                     )
+                    _LLM_TELEMETRY.record_success(
+                        provider.provider_name,
+                        latency_ms=response.latency_ms,
+                        total_tokens=response.total_tokens,
+                        used_fallback=idx > 0,
+                    )
                     return response, provider.provider_name
                 except LLMRateLimitError as rle:
+                    _LLM_TELEMETRY.record_error(provider.provider_name, is_rate_limit=True)
                     errors.append(f"{provider.provider_name} (attempt {attempt + 1}): {rle}")
                     if attempt < self.settings.llm_max_retries:
                         backoff = self.settings.llm_retry_backoff * (2**attempt)
@@ -972,6 +1113,7 @@ class LLMService:
                         )
                         break
                 except Exception as err:
+                    _LLM_TELEMETRY.record_error(provider.provider_name, is_rate_limit=False)
                     errors.append(f"{provider.provider_name}: {err}")
                     logger.warning(
                         "[%s] Call failed (%s). Failing over to next provider.",
@@ -993,7 +1135,7 @@ class LLMService:
     ) -> Tuple[T, LLMResponse, str]:
         errors: List[str] = []
 
-        for provider in chain:
+        for idx, provider in enumerate(chain):
             if not provider.is_available():
                 logger.debug("Provider '%s' unavailable (missing credentials); skipping.", provider.provider_name)
                 continue
@@ -1007,8 +1149,15 @@ class LLMService:
                         model=model,
                         temperature=temperature,
                     )
+                    _LLM_TELEMETRY.record_success(
+                        provider.provider_name,
+                        latency_ms=response.latency_ms,
+                        total_tokens=response.total_tokens,
+                        used_fallback=idx > 0,
+                    )
                     return obj, response, provider.provider_name
                 except LLMRateLimitError as rle:
+                    _LLM_TELEMETRY.record_error(provider.provider_name, is_rate_limit=True)
                     errors.append(f"{provider.provider_name} (attempt {attempt + 1}): {rle}")
                     if attempt < self.settings.llm_max_retries:
                         backoff = self.settings.llm_retry_backoff * (2**attempt)
@@ -1028,6 +1177,7 @@ class LLMService:
                         )
                         break
                 except Exception as err:
+                    _LLM_TELEMETRY.record_error(provider.provider_name, is_rate_limit=False)
                     errors.append(f"{provider.provider_name}: {err}")
                     logger.warning(
                         "[%s] Structured call failed (%s). Failing over to next provider.",

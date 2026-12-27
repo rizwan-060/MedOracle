@@ -107,6 +107,10 @@ def get_admin_overview(
         for item in audit_repo.list_recent(limit=10)
     ]
 
+    from app.services.llm_service import get_llm_telemetry_tracker
+
+    llm_stats = get_llm_telemetry_tracker().snapshot()
+
     return AdminOverviewResponse(
         api_status="healthy",
         db_status="healthy" if db_ok else "unhealthy",
@@ -115,7 +119,7 @@ def get_admin_overview(
         active_sessions=counts["active_sessions"],
         stuck_sessions=counts["stuck_sessions"],
         flagged_sessions=counts["flagged_sessions"],
-        llm_error_rate=0.0,
+        llm_error_rate=float(llm_stats.get("error_rate", 0.0)),
         recent_audit_logs=recent_logs,
     )
 
