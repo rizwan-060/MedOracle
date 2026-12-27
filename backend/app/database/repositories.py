@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 from sqlalchemy import String, cast, delete, func, or_, select, text, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.cache import CacheManager
 from app.database.models import (
@@ -1518,4 +1518,69 @@ class AdminDirectoryRepository:
         res = self.db.execute(delete(Doctor).where(Doctor.is_synthetic.is_(True)))
         self.db.commit()
         return int(res.rowcount or 0)
+
+
+class AdminClinicalAuditRepository:
+    """Read-only queries for pseudonymous debate audit and forecasting oversight (Step 16.4)."""
+
+    def __init__(self, db: Session):
+        self.db = db
+
+    def list_sessions_for_flag_review(
+        self,
+        *,
+        status: Optional[str] = None,
+        urgency_level: Optional[str] = None,
+        limit: int = 500,
+    ) -> List[AnalysisSession]:
+        safe_limit = max(1, min(limit, 1000))
+        stmt = select(AnalysisSession)
+        if status and status.strip():
+            stmt = stmt.where(AnalysisSession.status == status.strip())
+        if urgency_level and urgency_level.strip():
+            stmt = stmt.where(AnalysisSession.urgency_level == urgency_level.strip())
+        stmt = stmt.order_by(AnalysisSession.updated_at.desc(), AnalysisSession.created_at.desc()).limit(safe_limit)
+        return list(self.db.scalars(stmt).all())
+
+    def get_session_audit_bundle(
+        self, session_id: str
+    ) -> Optional[Tuple[AnalysisSession, List[AgentOutput], List[DebateEventRecord]]]:
+        session = self.db.scalars(
+            select(AnalysisSession).where(AnalysisSession.id == session_id)
+        ).first()
+        if session is None:
+            return None
+
+        agent_outputs = list(
+            self.db.scalars(
+                select(AgentOutput)
+                .where(AgentOutput.analysis_session_id == session_id)
+                .order_by(AgentOutput.round_number.asc(), AgentOutput.created_at.asc())
+            ).all()
+        )
+        debate_events = list(
+            self.db.scalars(
+                select(DebateEventRecord)
+                .where(DebateEventRecord.session_id == session_id)
+                .order_by(DebateEventRecord.sequence_number.asc())
+            ).all()
+        )
+        return session, agent_outputs, debate_events
+
+    def list_forecasts_with_observations(self) -> List[DiseaseTrajectoryForecast]:
+        stmt = (
+            select(DiseaseTrajectoryForecast)
+            .options(selectinload(DiseaseTrajectoryForecast.observations))
+            .order_by(DiseaseTrajectoryForecast.created_at.desc())
+        )
+        return list(self.db.scalars(stmt).all())
+
+    def list_counterfactual_scenarios(self, limit: int = 1000) -> List[CounterfactualScenarioRecord]:
+        safe_limit = max(1, min(limit, 2000))
+        stmt = (
+            select(CounterfactualScenarioRecord)
+            .order_by(CounterfactualScenarioRecord.created_at.desc())
+            .limit(safe_limit)
+        )
+        return list(self.db.scalars(stmt).all())
 

@@ -198,3 +198,130 @@ class AdminDoctorImportResponse(BaseModel):
     failed: int
     errors: List[AdminDoctorImportError] = Field(default_factory=list)
     audit_log_id: str
+
+
+class FlaggedSessionItem(BaseModel):
+    """Pseudonymous summary of a flagged clinical analysis session (Step 16.4)."""
+
+    session_id: str
+    patient_ref: str
+    status: str
+    current_phase: str
+    urgency_level: str
+    consensus_score: Optional[float] = None
+    has_minority_dissent: bool
+    epistemic_doubt_score: Optional[float] = None
+    safety_warnings_count: int = 0
+    flag_reasons: List[str] = Field(default_factory=list)
+    created_at: datetime
+    updated_at: datetime
+
+
+class FlaggedSessionListResponse(BaseModel):
+    """Paginated queue of flagged analysis sessions without patient PII (Step 16.4)."""
+
+    items: List[FlaggedSessionItem]
+    total: int
+    limit: int
+    offset: int
+    has_more: bool
+
+
+class AdminAgentOutputItem(BaseModel):
+    """Sanitized AgentOutput record for clinical safety audit (Step 16.4)."""
+
+    id: str
+    agent_role: str
+    round_number: int
+    target_agent_role: Optional[str] = None
+    findings: str
+    confidence: float
+    confidence_delta: float
+    reasoning_chain: List[Any] = Field(default_factory=list)
+    evidence: List[Any] = Field(default_factory=list)
+    challenges: List[Any] = Field(default_factory=list)
+    metadata_payload: Dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime
+
+
+class AdminDebateEventItem(BaseModel):
+    """Sanitized DebateEventRecord entry for clinical safety audit (Step 16.4)."""
+
+    id: str
+    sequence_number: int
+    event_type: str
+    agent_role: Optional[str] = None
+    target_agent_role: Optional[str] = None
+    round_number: Optional[int] = None
+    claim_id: Optional[str] = None
+    status: str
+    evidence_references: List[str] = Field(default_factory=list)
+    payload: Dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime
+
+
+class SessionAuditDetailResponse(BaseModel):
+    """Read-only pseudonymous clinical safety audit bundle for an analysis session (Step 16.4)."""
+
+    session_id: str
+    patient_ref: str
+    status: str
+    current_phase: str
+    urgency_level: str
+    consensus_score: Optional[float] = None
+    debate_rounds_count: int
+    has_minority_dissent: bool
+    recommended_specialty: Optional[str] = None
+    error_message: Optional[str] = None
+    agent_outputs: List[AdminAgentOutputItem] = Field(default_factory=list)
+    debate_events: List[AdminDebateEventItem] = Field(default_factory=list)
+    reasoning_graph: Optional[Dict[str, Any]] = None
+    consensus_verdict: Optional[Dict[str, Any]] = None
+    debate_summary: Optional[Dict[str, Any]] = None
+    created_at: datetime
+    completed_at: Optional[datetime] = None
+
+
+class TrajectoryDomainCalibrationItem(BaseModel):
+    """Aggregated calibration drift metrics for a single disease domain or model version."""
+
+    key: str
+    forecast_count: int
+    observation_count: int
+    mean_predicted_risk_percent: Optional[float] = None
+    mean_observed_risk_percent: Optional[float] = None
+    mean_absolute_error_percent: Optional[float] = None
+    signed_bias_percent: Optional[float] = None
+    positive_outcome_rate: Optional[float] = None
+
+
+class TrajectoryCalibrationResponse(BaseModel):
+    """Aggregated read-only comparison of trajectory forecasts vs. observed outcomes (Step 16.4)."""
+
+    total_forecasts: int
+    forecasts_with_observations: int
+    total_observations: int
+    paired_risk_observations: int
+    mean_predicted_risk_percent: Optional[float] = None
+    mean_observed_risk_percent: Optional[float] = None
+    mean_absolute_error_percent: Optional[float] = None
+    signed_bias_percent: Optional[float] = None
+    positive_outcome_rate: Optional[float] = None
+    mean_epistemic_doubt_score: Optional[float] = None
+    is_clinically_validated: bool = False
+    by_domain: List[TrajectoryDomainCalibrationItem] = Field(default_factory=list)
+    by_model_version: List[TrajectoryDomainCalibrationItem] = Field(default_factory=list)
+
+
+class CounterfactualsSummaryResponse(BaseModel):
+    """Aggregated read-only counterfactual scenario oversight summary (Step 16.4)."""
+
+    total_scenarios: int
+    is_clinically_validated: bool = False
+    status_breakdown: Dict[str, int] = Field(default_factory=dict)
+    domain_breakdown: Dict[str, int] = Field(default_factory=dict)
+    intervention_counts: Dict[str, int] = Field(default_factory=dict)
+    unsupported_intervention_counts: Dict[str, int] = Field(default_factory=dict)
+    scenarios_with_safety_warnings: int = 0
+    total_preserved_safety_warnings: int = 0
+    mean_epistemic_doubt_score: Optional[float] = None
