@@ -121,34 +121,42 @@ class _OnboardingWelcomeScreenState extends State<OnboardingWelcomeScreen> {
         context,
         RouteNames.onboardingCareTeam,
       ),
-      child: Padding(
-        // OnboardingShell supplies the shared 20px horizontal padding.
-        padding: const EdgeInsets.only(top: 16),
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Listener(
-                behavior: HitTestBehavior.opaque,
-                onPointerDown: _onPointerDown,
-                onPointerUp: _onPointerUp,
-                onPointerCancel: (_) => _pointerDownDx = null,
-                child: SizedBox(
-                  width: double.infinity,
-                  height: _cardHeight,
-                  child: Stack(
-                    children: <Widget>[
-                      for (int index = 0; index < _cards.length; index++)
-                        _stackedCard(index),
-                    ],
-                  ),
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          return SingleChildScrollView(
+            padding: const EdgeInsets.only(top: 16),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: (constraints.maxHeight - 16).clamp(0.0, double.infinity),
+              ),
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Listener(
+                      behavior: HitTestBehavior.opaque,
+                      onPointerDown: _onPointerDown,
+                      onPointerUp: _onPointerUp,
+                      onPointerCancel: (_) => _pointerDownDx = null,
+                      child: SizedBox(
+                        width: double.infinity,
+                        height: _cardHeight,
+                        child: Stack(
+                          children: <Widget>[
+                            for (int index = 0; index < _cards.length; index++)
+                              _stackedCard(index),
+                          ],
+                        ),
+                      ),
+                    ),
+                    OnboardingDots(index: _current, onTap: _goTo),
+                  ],
                 ),
               ),
-              OnboardingDots(index: _current, onTap: _goTo),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
   }
