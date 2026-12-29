@@ -13,6 +13,7 @@ import 'package:medoracle/features/assessment/screens/assessment_ai_reasoning_co
 import 'package:medoracle/features/assessment/screens/assessment_primary_finding_screen.dart';
 import 'package:medoracle/features/assessment/screens/assessment_risk_trajectory_forecast_screen.dart';
 import 'package:medoracle/features/dashboard/providers/dashboard_providers.dart';
+import 'package:medoracle/features/doctors/screens/doctor_recommendation_screen.dart';
 import 'package:medoracle/features/intake/providers/as4_labs_vitals_provider.dart';
 import 'package:medoracle/features/simulation/providers/simulation_providers.dart';
 
@@ -152,10 +153,12 @@ void main() {
               },
               'doctor_recommendations': <Map<String, dynamic>>[
                 <String, dynamic>{
-                  'distance_km': 2.3,
+                  'distance_km': null,
                   'name': 'Dr. Tariq Mahmood',
                   'specialty': 'Cardiologist',
                   'hospital_clinic': 'Heart Care Clinic',
+                  'city': 'Lahore',
+                  'area': 'Jail Road',
                   'experience_years': 14,
                   'available_days': <String>['Mon', 'Wed'],
                   'is_available': true,
@@ -198,6 +201,7 @@ void main() {
       expect(session.cardiovascularRiskPercent, 31.4);
       expect(session.doctors.length, 1);
       expect(session.doctors.first.name, 'Dr. Tariq Mahmood');
+      expect(session.doctors.first.distanceLabel, 'Jail Road, Lahore');
 
       final latestRisk = container.read(latestRiskResultProvider);
       expect(latestRisk?.score, 31);
@@ -391,6 +395,17 @@ void main() {
       expect(find.text('14'), findsOneWidget);
       expect(find.text('11'), findsOneWidget);
       expect(find.text('Physical Activity'), findsOneWidget);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(home: DoctorRecommendationScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Endocrinology specialists near you'), findsOneWidget);
+      expect(find.text('No verified specialists available yet'), findsOneWidget);
+      expect(find.text('Dr. Amara Osei'), findsNothing);
     });
 
     test('Counterfactual simulation calls backend and updates risk projection',
