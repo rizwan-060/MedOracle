@@ -695,9 +695,11 @@ class AssessmentSessionController extends Notifier<AssessmentSessionState> {
         name: (doc['name'] ?? 'Specialist').toString(),
         specialty: (doc['specialty'] ?? 'Internal Medicine').toString(),
         clinic: (doc['hospital_clinic'] ?? doc['area'] ?? 'Clinic').toString(),
-        distanceKm: (item['distance_km'] as num?)?.toDouble() ?? 0.0,
+        distanceKm: (item['distance_km'] as num?)?.toDouble(),
         nextAvailable: nextSlot,
         experienceYears: (doc['experience_years'] as num?)?.toInt() ?? 0,
+        city: doc['city']?.toString(),
+        area: doc['area']?.toString(),
       );
     }).toList();
   }

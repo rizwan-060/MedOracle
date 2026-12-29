@@ -7,9 +7,11 @@ class Doctor {
     required this.name,
     required this.specialty,
     required this.clinic,
-    required this.distanceKm,
+    this.distanceKm,
     required this.nextAvailable,
     this.experienceYears = 0,
+    this.city,
+    this.area,
   });
 
   /// Full name of the specialist.
@@ -21,8 +23,8 @@ class Doctor {
   /// Clinic or hospital the specialist works at.
   final String clinic;
 
-  /// Distance from the patient in kilometres.
-  final double distanceKm;
+  /// Distance from the patient in kilometres (`null` when coordinates are not supplied).
+  final double? distanceKm;
 
   /// Earliest appointment slot, formatted for display.
   final String nextAvailable;
@@ -30,9 +32,24 @@ class Doctor {
   /// Years of clinical experience.
   final int experienceYears;
 
-  /// Distance formatted for display, e.g. `1.4 km away`.
+  /// City where the clinic is located.
+  final String? city;
+
+  /// Neighborhood or area within the city.
+  final String? area;
+
+  /// Distance or area formatted for display.
   String get distanceLabel {
-    final String value = distanceKm.toStringAsFixed(1);
-    return '$value km away';
+    if (distanceKm != null) {
+      return '${distanceKm!.toStringAsFixed(1)} km away';
+    }
+    final parts = <String>[
+      if (area != null && area!.trim().isNotEmpty) area!.trim(),
+      if (city != null && city!.trim().isNotEmpty) city!.trim(),
+    ];
+    if (parts.isNotEmpty) {
+      return parts.join(', ');
+    }
+    return 'Location on file';
   }
 }
