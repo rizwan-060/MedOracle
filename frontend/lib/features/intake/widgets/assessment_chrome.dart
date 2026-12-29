@@ -196,32 +196,36 @@ class AssessmentFooter extends StatelessWidget {
       ),
       child: Row(
         children: <Widget>[
-          SizedBox(
-            width: 114,
-            height: 44,
-            child: _FooterPill(
-              label: 'Back',
-              fill: AppColors.cardSurface,
-              border: Border.all(
-                color: backBorderColor ?? AppColors.intakeLine,
-                width: 1,
+          Expanded(
+            flex: 114,
+            child: SizedBox(
+              height: 44,
+              child: _FooterPill(
+                label: 'Back',
+                fill: AppColors.cardSurface,
+                border: Border.all(
+                  color: backBorderColor ?? AppColors.intakeLine,
+                  width: 1,
+                ),
+                textColor: AppColors.intakeButtonLine,
+                onTap: onBack,
               ),
-              textColor: AppColors.intakeButtonLine,
-              onTap: onBack,
             ),
           ),
           const SizedBox(width: 12),
-          SizedBox(
-            width: 224,
-            height: 44,
-            child: _FooterPill(
-              label: ctaLabel,
-              fill: ctaEnabled
-                  ? ctaColor
-                  : AppColors.intakeLine.withValues(alpha: 0.60),
-              textColor:
-                  ctaEnabled ? AppColors.cardSurface : AppColors.textMuted,
-              onTap: ctaEnabled ? onContinue : null,
+          Expanded(
+            flex: 224,
+            child: SizedBox(
+              height: 44,
+              child: _FooterPill(
+                label: ctaLabel,
+                fill: ctaEnabled
+                    ? ctaColor
+                    : AppColors.intakeLine.withValues(alpha: 0.60),
+                textColor:
+                    ctaEnabled ? AppColors.cardSurface : AppColors.textMuted,
+                onTap: ctaEnabled ? onContinue : null,
+              ),
             ),
           ),
         ],

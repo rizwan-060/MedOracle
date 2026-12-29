@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -6,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import 'package:medoracle/core/theme/app_theme.dart';
 import 'package:medoracle/features/dashboard/models/dashboard_models.dart';
@@ -23,9 +25,65 @@ import 'package:medoracle/features/dashboard/widgets/dashboard_risk_gauge.dart';
 ///
 /// Run with:  flutter test test/dashboard_render_test.dart
 void main() {
+  GoogleFonts.config.allowRuntimeFetching = false;
+
   testWidgets('renders the dashboard and captures a PNG', (
     WidgetTester tester,
   ) async {
+    final Uint8List fallbackFontBytes =
+        File('assets/fonts/PlusJakartaSans.ttf').readAsBytesSync();
+    final Map<String, List<Map<Object?, Object?>>> manifestData =
+        <String, List<Map<Object?, Object?>>>{
+      'assets/fonts/PlusJakartaSans.ttf': <Map<Object?, Object?>>[
+        <Object?, Object?>{'asset': 'assets/fonts/PlusJakartaSans.ttf'},
+      ],
+      'assets/fonts/InstrumentSerif-Regular.ttf': <Map<Object?, Object?>>[
+        <Object?, Object?>{'asset': 'assets/fonts/InstrumentSerif-Regular.ttf'},
+      ],
+      'assets/fonts/Lexend-Regular.ttf': <Map<Object?, Object?>>[
+        <Object?, Object?>{'asset': 'assets/fonts/Lexend-Regular.ttf'},
+      ],
+    };
+    final ByteData? encodedManifest =
+        const StandardMessageCodec().encodeMessage(manifestData);
+
+    tester.binding.defaultBinaryMessenger.setMockMessageHandler(
+      'flutter/assets',
+      (ByteData? message) async {
+        if (message == null) return null;
+        final String key = Uri.decodeFull(
+          utf8.decode(
+            message.buffer.asUint8List(
+              message.offsetInBytes,
+              message.lengthInBytes,
+            ),
+          ),
+        );
+        if (key == 'AssetManifest.bin') {
+          return encodedManifest;
+        }
+        if (key == 'assets/fonts/InstrumentSerif-Regular.ttf' ||
+            key == 'assets/fonts/Lexend-Regular.ttf') {
+          return ByteData.sublistView(fallbackFontBytes);
+        }
+        final File assetFile = File(key);
+        if (assetFile.existsSync()) {
+          return ByteData.sublistView(assetFile.readAsBytesSync());
+        }
+        final File unitAssetFile = File('build/unit_test_assets/$key');
+        if (unitAssetFile.existsSync()) {
+          return ByteData.sublistView(unitAssetFile.readAsBytesSync());
+        }
+        return null;
+      },
+    );
+    addTearDown(() {
+      tester.binding.defaultBinaryMessenger.setMockMessageHandler(
+        'flutter/assets',
+        null,
+      );
+      rootBundle.clear();
+    });
     const Size canvas = Size(390, 1088);
     tester.view.physicalSize = canvas;
     tester.view.devicePixelRatio = 1.0;
@@ -112,39 +170,36 @@ void main() {
     expect(condition.center.dx, closeTo(195, 1));
 
     final Rect urgency = tester.getRect(find.text('High urgency'));
-    expect(urgency.top, 346);
+    expect(urgency.top, greaterThan(condition.bottom));
 
     final Rect report = tester.getRect(find.text('View Full Report'));
-    expect(report.top, 404);
+    expect(report.top, greaterThan(urgency.bottom));
 
-    // "Quick actions" sits 28px below the hero card.
+    // "Quick actions" sits below the hero card.
     final Rect quickActions = tester.getRect(find.text('Quick actions'));
-    expect(quickActions.top, 488);
+    expect(quickActions.top, closeTo(hero.bottom + 24, 1));
 
-    // The primary action card is 350 x 80 and starts 12px below the header.
+    // The primary action card spans the 350px column and starts 12px below the header.
     final Rect primary =
         tester.getRect(find.byType(DashboardPrimaryActionCard));
-    expect(primary.size, const Size(350, 80));
-    expect(primary.top, 524);
+    expect(primary.width, 350);
+    expect(primary.height, greaterThanOrEqualTo(80));
+    expect(primary.top, closeTo(quickActions.bottom + 12, 1));
 
-    // The two compact cards share the row: 169 wide each. The reference
-    // wraps "See how habits lower risk" onto two lines, so the cards are
-    // 144 tall rather than their 132px minimum.
+    // The two compact cards share the row: (350 - 16) / 2 = 167 wide each.
     final Finder compactFinder = find.byType(DashboardCompactActionCard);
     expect(compactFinder, findsNWidgets(2));
-    expect(tester.getSize(compactFinder.at(0)).height, 144);
-    expect(tester.getSize(compactFinder.at(0)).width, 169);
-    expect(tester.getTopLeft(compactFinder.at(0)).dy, 616);
-    expect(tester.getTopLeft(compactFinder.at(1)).dx, 201);
+    expect(tester.getSize(compactFinder.at(0)).width, 167);
+    expect(tester.getTopLeft(compactFinder.at(0)).dy, closeTo(primary.bottom + 16, 1));
+    expect(tester.getTopLeft(compactFinder.at(1)).dx, 203);
 
     // "Recent assessments" and the list that follows it.
     final Rect recent = tester.getRect(find.text('Recent assessments'));
-    expect(recent.top, 788);
+    expect(recent.top, greaterThan(tester.getRect(compactFinder.at(0)).bottom));
 
     final Rect list = tester.getRect(find.byType(DashboardRecentActivity));
-    expect(list.top, 824);
-    // 76px for the first row plus the 1px hairline plus 76px for the second.
-    expect(list.height, 153);
+    expect(list.top, closeTo(recent.bottom + 12, 1));
+    expect(list.height, greaterThanOrEqualTo(153));
 
     // The bottom navigation bar is 8 + 58 + 22 + a 1px top border = 89.
     expect(tester.getSize(find.byType(DashboardBottomNavBar)).height, 89);

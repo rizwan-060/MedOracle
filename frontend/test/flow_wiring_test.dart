@@ -54,12 +54,13 @@ void main() {
     // Step 2A - Clinical Status
     router.go(RouteNames.step2Clinical);
     await tester.pumpAndSettle();
-    await tapAndSettle(tester, find.text('Next: Medications & Family'));
+    await tapAndSettle(tester, find.text("I don't have any"));
+    await tapAndSettle(tester, find.text('Continue to medications'));
 
     // Step 2B - Medications & Family
     expect(router.routeInformationProvider.value.uri.path,
-        RouteNames.step2Medications);
-    await tapAndSettle(tester, find.text('Save & Continue'));
+        RouteNames.step2b);
+    await tapAndSettle(tester, find.text('Next: Symptoms'));
 
     // Step 3 - Symptoms
     expect(router.routeInformationProvider.value.uri.path,
@@ -102,13 +103,14 @@ void main() {
     expect(find.byType(RiskTrajectoryScreen), findsOneWidget);
     expect(find.text('NEXT 12 MONTHS'), findsOneWidget);
 
-    // Primary CTA -> care finder.
-    await tapAndSettle(tester, find.text('Find a cardiologist near me'));
+    // Care finder stays reachable from the results flow.
+    router.push(RouteNames.resultsCareFinder);
+    await tester.pumpAndSettle();
     expect(find.byType(DoctorRecommendationScreen), findsOneWidget);
     expect(find.text('CARE NEAR YOU'), findsOneWidget);
 
     // Back to the trajectory.
-    await tapAndSettle(tester, find.text('Back to risk trajectory'));
+    await tapAndSettle(tester, find.text('Back'));
     expect(find.text('NEXT 12 MONTHS'), findsOneWidget);
 
     // Secondary CTA -> back to Screen 6A.
@@ -118,8 +120,8 @@ void main() {
     expect(router.routeInformationProvider.value.uri.path,
         RouteNames.resultsReports);
 
-    // Close returns to the home dashboard.
-    await tapAndSettle(tester, find.text('Close'));
+    // Done returns to the home dashboard.
+    await tapAndSettle(tester, find.text('Done'));
     expect(router.routeInformationProvider.value.uri.path,
         RouteNames.home);
     expect(find.byType(HomeDashboardScreen), findsOneWidget);
