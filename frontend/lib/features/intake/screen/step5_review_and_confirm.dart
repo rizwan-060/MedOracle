@@ -96,51 +96,54 @@ class _ReviewAndConfirmScreenState extends ConsumerState<ReviewAndConfirmScreen>
             onBack: () => context.go(RouteNames.step4Labs),
           ),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                const SizedBox(height: 22),
-                Center(
-                  child: Container(
-                    width: 64,
-                    height: 20,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(6),
-                      gradient: const LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: <Color>[
-                          AppColors.bookmarkRedLight,
-                          AppColors.bookmarkRedMid,
-                          AppColors.bookmarkRedDark,
-                        ],
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  const SizedBox(height: 22),
+                  Center(
+                    child: Container(
+                      width: 64,
+                      height: 20,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(6),
+                        gradient: const LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: <Color>[
+                            AppColors.bookmarkRedLight,
+                            AppColors.bookmarkRedMid,
+                            AppColors.bookmarkRedDark,
+                          ],
+                        ),
                       ),
-                    ),
-                    child: Center(
-                      child: Container(
-                        width: 48,
-                        height: 4,
-                        color: AppColors.cardSurface.withValues(alpha: 0.35),
+                      child: Center(
+                        child: Container(
+                          width: 48,
+                          height: 4,
+                          color: AppColors.cardSurface.withValues(alpha: 0.35),
+                        ),
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 10),
-                ReviewDeck(
-                  cards: _cards(controller),
-                  index: state.index,
-                  onNext: controller.next,
-                  onPrevious: controller.previous,
-                ),
-                const SizedBox(height: 40),
-                ReviewDeckControls(
-                  index: state.index,
-                  count: As5ReviewState.cardCount,
-                  onPrevious: controller.previous,
-                  onNext: controller.next,
-                  onDotTap: controller.goTo,
-                ),
-              ],
+                  const SizedBox(height: 10),
+                  ReviewDeck(
+                    cards: _cards(controller),
+                    index: state.index,
+                    onNext: controller.next,
+                    onPrevious: controller.previous,
+                  ),
+                  const SizedBox(height: 40),
+                  ReviewDeckControls(
+                    index: state.index,
+                    count: As5ReviewState.cardCount,
+                    onPrevious: controller.previous,
+                    onNext: controller.next,
+                    onDotTap: controller.goTo,
+                  ),
+                ],
+              ),
             ),
           ),
           AssessmentFooter(
