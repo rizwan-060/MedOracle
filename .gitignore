@@ -68,6 +68,9 @@ desktop.ini
 
 # Agent workflows and rules (local knowledge only, not for GitHub)
 .agent/
+!frontend/.agent/
+frontend/.agent/*
+!frontend/.agent/skills/
 .agents/
 
 # Development documentation directory (all internal development markdown files live here)
@@ -78,6 +81,7 @@ dev_docs/*
 *.md
 !frontend/**/README.md
 !backend/**/README.md
+!frontend/.agent/skills/**/SKILL.md
 
 # Academic proposals and submission files
 *.doc
