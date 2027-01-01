@@ -6,10 +6,12 @@ import 'package:medoracle/core/routing/route_names.dart';
 import 'package:medoracle/features/auth/screens/login_screen.dart';
 import 'package:medoracle/features/auth/screens/signup_screen.dart';
 import 'package:medoracle/features/onboarding/screens/onboarding_welcome_screen.dart';
+import 'package:medoracle/features/splash/screens/sp1_splash_screen.dart';
 import 'package:medoracle/main.dart';
 
 void main() {
-  testWidgets('App starts on the onboarding welcome screen', (
+  testWidgets(
+      'App starts on the splash screen and continues into onboarding welcome', (
     WidgetTester tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -17,6 +19,20 @@ void main() {
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(const ProviderScope(child: MedOracleApp()));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(Sp1SplashScreen), findsOneWidget);
+    expect(find.textContaining('MedOracle'), findsOneWidget);
+    expect(
+      find.text('Understand your health, one clear step at a time.'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Decision support only \u00B7 not a diagnosis'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byType(Sp1SplashScreen));
     await tester.pumpAndSettle();
 
     expect(find.byType(OnboardingWelcomeScreen), findsOneWidget);

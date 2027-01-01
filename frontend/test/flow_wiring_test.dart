@@ -14,6 +14,7 @@ import 'package:medoracle/features/intake/screen/step3_symptoms.dart';
 import 'package:medoracle/features/intake/screen/step4_labs_and_vitals.dart';
 import 'package:medoracle/features/intake/screen/step5_review_and_confirm.dart';
 import 'package:medoracle/features/intake/screen/step_2_medication_and_family_history.dart';
+import 'package:medoracle/features/splash/screens/sp1_splash_screen.dart';
 
 void main() {
   const Size phone = Size(390, 844);
@@ -46,6 +47,10 @@ void main() {
     );
     // Let the mock profile load finish before leaving Step 1.
     await tester.pumpAndSettle(const Duration(milliseconds: 600));
+    expect(router.routeInformationProvider.value.uri.path, RouteNames.splash);
+    expect(find.byType(Sp1SplashScreen), findsOneWidget);
+
+    await tapAndSettle(tester, find.byType(Sp1SplashScreen));
     expect(router.routeInformationProvider.value.uri.path,
         RouteNames.onboardingWelcome);
     router.go(RouteNames.step1Clinical);
@@ -221,6 +226,7 @@ void main() {
   testWidgets('intake step screens render', (WidgetTester tester) async {
     await setPhone(tester, phone);
     for (final Widget screen in <Widget>[
+      const Sp1SplashScreen(),
       const Step2MedicationAndFamilyHistoryScreen(),
       const Step2BMedicationsAndFamilyHistoryScreen(),
       const SymptomsReviewScreen(),
@@ -235,6 +241,7 @@ void main() {
   testWidgets('screens survive a small viewport', (WidgetTester tester) async {
     await setPhone(tester, const Size(360, 640));
     for (final Widget screen in <Widget>[
+      const Sp1SplashScreen(),
       const Step2MedicationAndFamilyHistoryScreen(),
       const Step2BMedicationsAndFamilyHistoryScreen(),
       const SymptomsReviewScreen(),

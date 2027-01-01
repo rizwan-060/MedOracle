@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../features/assessment/screens/assessment_primary_finding_screen.dart';
 import '../../features/auth/screens/login_screen.dart';
 import '../../features/auth/screens/signup_screen.dart';
+import '../../features/splash/screens/sp1_splash_screen.dart';
 import '../../features/onboarding/screens/onboarding_body_screen.dart';
 import '../../features/onboarding/screens/onboarding_care_team_screen.dart';
 import '../../features/onboarding/screens/onboarding_habits_screen.dart';
@@ -32,10 +33,11 @@ import 'route_names.dart';
 
 /// Application router.
 ///
-/// Onboarding is the entry point at `/onboarding/welcome`; its final step
-/// routes to `/signup`. Authentication remains available at `/login`, routing
-/// forward to `/dashboard`. Both `/` and `/onboarding` enter onboarding, while
-/// `/auth` redirects to `/login`.
+/// Splash is the entry point at `/splash` and continues to
+/// `/onboarding/welcome`; onboarding's final step routes to `/signup`.
+/// Authentication remains available at `/login`, routing forward to
+/// `/dashboard`. Both `/` and `/splash` open the splash screen, `/onboarding`
+/// redirects to `/onboarding/welcome`, while `/auth` redirects to `/login`.
 ///
 /// Intake wizard:
 /// ```text
@@ -59,14 +61,23 @@ import 'route_names.dart';
 /// ```
 GoRouter createAppRouter() {
   return GoRouter(
-    initialLocation: RouteNames.onboardingWelcome,
+    initialLocation: RouteNames.splash,
     routes: <RouteBase>[
-      // --- Onboarding -------------------------------------------------------
+      // --- Splash -----------------------------------------------------------
       GoRoute(
         path: '/',
         redirect: (BuildContext context, GoRouterState state) =>
-            RouteNames.onboardingWelcome,
+            RouteNames.splash,
       ),
+      GoRoute(
+        path: RouteNames.splash,
+        builder: (BuildContext context, GoRouterState state) =>
+            Sp1SplashScreen(
+              onContinue: () => context.go(RouteNames.onboardingWelcome),
+            ),
+      ),
+
+      // --- Onboarding -------------------------------------------------------
       GoRoute(
         path: RouteNames.onboardingRoot,
         redirect: (BuildContext context, GoRouterState state) =>
