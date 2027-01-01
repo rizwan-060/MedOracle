@@ -200,7 +200,7 @@ class _SavedScenariosScreenState extends ConsumerState<SavedScenariosScreen> {
                           icon: Icons.tune_outlined,
                           actionLabel: 'Simulate Lifestyle',
                           onAction: () =>
-                              context.push(RouteNames.resultsSimulate),
+                              context.push(RouteNames.resultsTrajectory),
                         )
                       : Column(
                           children: <Widget>[

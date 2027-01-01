@@ -19,14 +19,13 @@ import '../../features/intake/screen/step3_symptoms.dart';
 import '../../features/intake/screen/step4_labs_and_vitals.dart';
 import '../../features/intake/screen/step5_review_and_confirm.dart';
 import '../../features/intake/screen/step_2_medication_and_family_history.dart';
-import '../../features/assessment/screens/assessment_risk_trajectory_forecast_screen.dart';
+import '../../features/assessment/screens/rs2_trajectory_what_if_screen.dart';
 import '../../features/health_records/health_records_routes.dart';
 import '../../features/lab_normalize/lab_normalize_routes.dart';
 import '../../features/patient_profile/patient_profile_routes.dart';
 import '../../features/risk_calculators/risk_calculators_routes.dart';
 import '../../features/saved_scenarios/saved_scenarios_routes.dart';
 import '../../features/reasoning_debate/reasoning_debate_routes.dart';
-import '../../features/simulation/screens/simulate_lifestyle_screen.dart';
 import '../../features/trajectory_history/trajectory_history_routes.dart';
 import '../../features/developer_tools/developer_tools_routes.dart';
 import 'route_names.dart';
@@ -55,9 +54,8 @@ import 'route_names.dart';
 /// /results/reports   --Done / Close-->         /dashboard
 /// /results/reasoning --Back to results-->      /results/reports
 /// /results/reasoning --View trajectory-->      /results/trajectory
-/// /results/trajectory--Back to results-->      /results/reports
+/// /results/trajectory--Back to results-->      /results/reports or pop
 /// /results/care-finder--Back-->                /results/reports or /dashboard
-/// /results/simulate  --Close / Save-->         /dashboard
 /// ```
 GoRouter createAppRouter() {
   return GoRouter(
@@ -211,9 +209,15 @@ GoRouter createAppRouter() {
       GoRoute(
         path: RouteNames.resultsTrajectory,
         builder: (BuildContext context, GoRouterState state) =>
-            RiskTrajectoryScreen(
-              onSecondaryAction: () => context.go(RouteNames.resultsReports),
-              onClose: () => context.go(RouteNames.resultsReports),
+            Rs2TrajectoryWhatIfScreen(
+              onClose: () {
+                if (context.canPop()) {
+                  context.pop();
+                } else {
+                  context.go(RouteNames.resultsReports);
+                }
+              },
+              onSaved: () => context.go(RouteNames.dashboard),
             ),
       ),
       GoRoute(
@@ -228,14 +232,6 @@ GoRouter createAppRouter() {
                   context.go(RouteNames.dashboard);
                 }
               },
-            ),
-      ),
-      GoRoute(
-        path: RouteNames.resultsSimulate,
-        builder: (BuildContext context, GoRouterState state) =>
-            SimulateLifestyleScreen(
-              onClose: () => context.go(RouteNames.dashboard),
-              onSaveActionPlan: () => context.go(RouteNames.dashboard),
             ),
       ),
 

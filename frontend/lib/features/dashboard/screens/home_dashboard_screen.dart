@@ -25,7 +25,7 @@ import '../widgets/dashboard_section_header.dart';
 /// /dashboard --Start New Assessment--> /intake/step-1   (Profile)
 /// /dashboard --View Full Report------> /results/reports
 /// /dashboard --Find Specialists------> /results/care-finder
-/// /dashboard --Simulate Lifestyle----> /results/simulate
+/// /dashboard --Simulate Lifestyle----> /results/trajectory
 /// ```
 class HomeDashboardScreen extends ConsumerWidget {
   const HomeDashboardScreen({super.key});
@@ -173,9 +173,9 @@ class HomeDashboardScreen extends ConsumerWidget {
     context.push(RouteNames.resultsCareFinder);
   }
 
-  /// Opens the lifestyle simulation.
+  /// Opens the merged trajectory and lifestyle simulation screen (RS2).
   void _openSimulation(BuildContext context) {
-    context.push(RouteNames.resultsSimulate);
+    context.push(RouteNames.resultsTrajectory);
   }
 
   /// Routes a bottom navigation tap to the matching destination.

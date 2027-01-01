@@ -48,7 +48,6 @@ abstract final class RouteNames {
   static const String resultsTrajectory = '$resultsRoot/trajectory';
   static const String resultsReasoning = '$resultsRoot/reasoning';
   static const String resultsCareFinder = '$resultsRoot/care-finder';
-  static const String resultsSimulate = '$resultsRoot/simulate';
 
   // --- Feature modules --------------------------------------------------------
   static const String profile = '/profile';
