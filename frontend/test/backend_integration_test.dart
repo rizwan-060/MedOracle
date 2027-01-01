@@ -11,7 +11,7 @@ import 'package:medoracle/core/network/api_client.dart';
 import 'package:medoracle/features/assessment/providers/assessment_session_provider.dart';
 import 'package:medoracle/features/assessment/screens/assessment_ai_reasoning_consensus_screen.dart';
 import 'package:medoracle/features/assessment/screens/assessment_primary_finding_screen.dart';
-import 'package:medoracle/features/assessment/screens/assessment_risk_trajectory_forecast_screen.dart';
+import 'package:medoracle/features/assessment/screens/rs2_trajectory_what_if_screen.dart';
 import 'package:medoracle/features/dashboard/providers/dashboard_providers.dart';
 import 'package:medoracle/features/doctors/screens/doctor_recommendation_screen.dart';
 import 'package:medoracle/features/intake/providers/as4_labs_vitals_provider.dart';
@@ -387,14 +387,19 @@ void main() {
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
-          child: const MaterialApp(home: RiskTrajectoryScreen()),
+          child: const MaterialApp(home: Rs2TrajectoryWhatIfScreen()),
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Your heart risk is improving'), findsOneWidget);
-      expect(find.text('14'), findsOneWidget);
-      expect(find.text('11'), findsOneWidget);
-      expect(find.text('Physical Activity'), findsOneWidget);
+      expect(find.text('Your next 12 months'), findsOneWidget);
+      expect(find.text('Moderate'), findsWidgets);
+      expect(find.text('Tap a habit to add it'), findsOneWidget);
+      expect(find.text('Pick a habit to start'), findsOneWidget);
+
+      await tester.tap(find.text('Quit smoking'));
+      await tester.pumpAndSettle();
+      expect(find.text('Down from Moderate today'), findsOneWidget);
+      expect(find.text('Save my plan'), findsOneWidget);
 
       await tester.pumpWidget(
         UncontrolledProviderScope(

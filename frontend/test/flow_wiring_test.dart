@@ -6,7 +6,7 @@ import 'package:medoracle/core/routing/app_router.dart';
 import 'package:medoracle/core/routing/route_names.dart';
 import 'package:medoracle/features/assessment/screens/assessment_ai_reasoning_consensus_screen.dart';
 import 'package:medoracle/features/assessment/screens/assessment_primary_finding_screen.dart';
-import 'package:medoracle/features/assessment/screens/assessment_risk_trajectory_forecast_screen.dart';
+import 'package:medoracle/features/assessment/screens/rs2_trajectory_what_if_screen.dart';
 import 'package:medoracle/features/dashboard/screens/home_dashboard_screen.dart';
 import 'package:medoracle/features/doctors/screens/doctor_recommendation_screen.dart';
 import 'package:medoracle/features/intake/screen/step2b_medications_and_family_history.dart';
@@ -95,13 +95,14 @@ void main() {
     );
     await tester.pumpAndSettle(const Duration(milliseconds: 600));
 
-    // Screen 6A (main finding) -> risk trajectory.
+    // Screen 6A (main finding) -> RS2 trajectory + what-if.
     router.go(RouteNames.resultsReports);
     await tester.pumpAndSettle();
     expect(find.byType(AssessmentMainFindingScreen), findsOneWidget);
     await tapAndSettle(tester, find.text('View risk trajectory'));
-    expect(find.byType(RiskTrajectoryScreen), findsOneWidget);
-    expect(find.text('NEXT 12 MONTHS'), findsOneWidget);
+    expect(find.byType(Rs2TrajectoryWhatIfScreen), findsOneWidget);
+    expect(find.text('Your next 12 months'), findsOneWidget);
+    expect(find.text('Pick a habit to start'), findsOneWidget);
 
     // Care finder stays reachable from the results flow.
     router.push(RouteNames.resultsCareFinder);
@@ -109,12 +110,12 @@ void main() {
     expect(find.byType(DoctorRecommendationScreen), findsOneWidget);
     expect(find.text('CARE NEAR YOU'), findsOneWidget);
 
-    // Back to the trajectory.
+    // Back to RS2.
     await tapAndSettle(tester, find.text('Back'));
-    expect(find.text('NEXT 12 MONTHS'), findsOneWidget);
+    expect(find.byType(Rs2TrajectoryWhatIfScreen), findsOneWidget);
 
-    // Secondary CTA -> back to Screen 6A.
-    await tapAndSettle(tester, find.text('Back to results'));
+    // Back arrow on RS2 -> back to Screen 6A (since pushed from RS1).
+    await tapAndSettle(tester, find.byIcon(Icons.chevron_left));
     expect(find.byType(AssessmentMainFindingScreen), findsOneWidget);
     expect(find.text('Main finding'), findsOneWidget);
     expect(router.routeInformationProvider.value.uri.path,
@@ -126,16 +127,24 @@ void main() {
         RouteNames.home);
     expect(find.byType(HomeDashboardScreen), findsOneWidget);
 
+    // Dashboard "Simulate Lifestyle" now opens RS2 directly.
+    await tapAndSettle(tester, find.text('Simulate Lifestyle'));
+    expect(find.byType(Rs2TrajectoryWhatIfScreen), findsOneWidget);
+    expect(find.text('Your next 12 months'), findsOneWidget);
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(find.byType(HomeDashboardScreen), findsOneWidget);
+
     // The explainable AI screen stays reachable on its own route.
     router.go(RouteNames.resultsReasoning);
     await tester.pumpAndSettle();
     expect(find.byType(FirstAssessmentScreen), findsOneWidget);
     expect(find.text('HOW OUR AI REACHED THIS RESULT'), findsOneWidget);
 
-    // Primary CTA -> risk trajectory, pushed on top of the reasoning screen.
+    // Primary CTA -> RS2, pushed on top of the reasoning screen.
     await tapAndSettle(tester, find.text('View risk trajectory'));
-    expect(find.byType(RiskTrajectoryScreen), findsOneWidget);
-    expect(find.text('NEXT 12 MONTHS'), findsOneWidget);
+    expect(find.byType(Rs2TrajectoryWhatIfScreen), findsOneWidget);
+    expect(find.text('Your next 12 months'), findsOneWidget);
 
     // The pushed page keeps the reasoning screen on the stack.
     router.pop();
@@ -174,12 +183,20 @@ void main() {
     expect(find.text('What our AI debated'), findsOneWidget);
   });
 
-  testWidgets('risk trajectory screen renders', (WidgetTester tester) async {
+  testWidgets('RS2 trajectory and what-if planner toggles habits and enables CTA',
+      (WidgetTester tester) async {
     await setPhone(tester, phone);
-    await tester.pumpWidget(withScope(const RiskTrajectoryScreen()));
+    await tester.pumpWidget(withScope(const Rs2TrajectoryWhatIfScreen()));
     await tester.pumpAndSettle();
-    expect(find.text('Your heart risk is rising'), findsOneWidget);
-    expect(find.text('WHAT HELPS MOST'), findsOneWidget);
+    expect(find.text('Your next 12 months'), findsOneWidget);
+    expect(find.text('Tap a habit to add it'), findsOneWidget);
+    expect(find.text('Your first habit goes here…'), findsOneWidget);
+    expect(find.text('Pick a habit to start'), findsOneWidget);
+
+    await tapAndSettle(tester, find.text('Quit smoking'));
+    expect(find.text('Save my plan'), findsOneWidget);
+    expect(find.text('helps a lot'), findsOneWidget);
+    expect(find.text('A little lower than today'), findsOneWidget);
   });
 
   testWidgets('main finding screen renders', (WidgetTester tester) async {
@@ -224,7 +241,7 @@ void main() {
       const LabsAndVitalsScreen(),
       const ReviewAndConfirmScreen(),
       const FirstAssessmentScreen(),
-      const RiskTrajectoryScreen(),
+      const Rs2TrajectoryWhatIfScreen(),
       const AssessmentMainFindingScreen(),
       const DoctorRecommendationScreen(),
     ]) {
