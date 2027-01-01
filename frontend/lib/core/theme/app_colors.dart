@@ -110,6 +110,21 @@ abstract final class AppColors {
 
   //
   // ---------------------------------------------------------------------------
+  // Splash SP1 Reference Tokens
+  // ---------------------------------------------------------------------------
+  //
+  static const Color splashBlobMist = Color(0xFF9DBDD0);
+  static const Color splashBlobPeach = Color(0xFFF3C9A4);
+  static const Color splashBlobSage = Color(0xFFBCD3CA);
+  static const Color splashBlobTerracotta = Color(0xFFE9A07F);
+  static const Color splashCardTop = Color(0xB8FFFFFF);
+  static const Color splashCardBottom = Color(0x61FFFFFF);
+  static const Color splashCardBorder = Color(0xE6FFFFFF);
+  static const Color splashCardShadow = Color(0x8C3A5B74);
+  static const Color splashTrack = Color(0x2E4D738F);
+
+  //
+  // ---------------------------------------------------------------------------
   // Authentication (Login / Sign Up) Reference Tokens
   // ---------------------------------------------------------------------------
   //
