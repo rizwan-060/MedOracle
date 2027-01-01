@@ -86,6 +86,30 @@ abstract final class AppColors {
 
   //
   // ---------------------------------------------------------------------------
+  // Results RS2 Trajectory + What-If Tokens
+  // ---------------------------------------------------------------------------
+  //
+  static const Color rs2Amber = Color(0xFFC58A1F);
+  static const Color rs2LowSoft = Color(0xFFD3E8DF);
+  static const Color rs2ModerateSoft = Color(0xFFF3E5C3);
+  static const Color rs2HighSoft = Color(0xFFF0D3C8);
+  static const Color rs2Paper = Color(0xFFFFFBF2);
+  static const Color rs2PaperBorder = Color(0xFFE3DCCF);
+  static const Color rs2PaperShadowLight = Color(0xFFF3EBDD);
+  static const Color rs2PaperShadowDeep = Color(0xFFE8DECD);
+  static const Color rs2BinderLight = Color(0xFF6F93AB);
+  static const Color rs2RuledLine = Color(0xFFE6DAC6);
+  static const Color rs2RuledMargin = Color(0xFFEBBFAE);
+  static const Color rs2PlaceholderInk = Color(0xFF9AA6AE);
+  static const Color rs2SegmentLabelInk = Color(0xFF6C7A85);
+  static const Color rs2HabitMutedSelected = Color(0xFFCFE0EA);
+  static const Color rs2HabitMutedIdle = Color(0xFF52667A);
+  static const Color rs2SwitchBorderIdle = Color(0xFF8FA7B8);
+  static const Color rs2CtaDisabled = Color(0xFFE6C6B9);
+  static const Color rs2NotepadCaption = Color(0xFF8A97A1);
+
+  //
+  // ---------------------------------------------------------------------------
   // Authentication (Login / Sign Up) Reference Tokens
   // ---------------------------------------------------------------------------
   //

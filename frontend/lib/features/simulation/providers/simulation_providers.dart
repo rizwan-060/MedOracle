@@ -19,36 +19,100 @@ class LifestyleInputsController extends Notifier<LifestyleInputs> {
   @override
   LifestyleInputs build() => const LifestyleInputs();
 
+  List<String> _syncKey(List<String> order, String key, bool enabled) {
+    final next = order.where((k) => k != key).toList();
+    if (enabled) next.add(key);
+    return next;
+  }
+
   /// Sets the weight reduction, clamped to the slider range.
   void setWeightKg(int value) {
+    final clamped = value.clamp(0, LifestyleInputs.maxWeightKg);
     state = state.copyWith(
-      weightKg: value.clamp(0, LifestyleInputs.maxWeightKg),
+      weightKg: clamped,
+      selectedOrder: _syncKey(state.selectedOrder, 'w', clamped > 0),
     );
   }
 
   /// Sets the blood pressure reduction, clamped to the slider range.
   void setBloodPressureMmHg(int value) {
+    final clamped = value.clamp(0, LifestyleInputs.maxBloodPressureMmHg);
     state = state.copyWith(
-      bloodPressureMmHg: value.clamp(0, LifestyleInputs.maxBloodPressureMmHg),
+      bloodPressureMmHg: clamped,
+      selectedOrder: _syncKey(state.selectedOrder, 'b', clamped > 0),
     );
   }
 
   /// Sets the "quit smoking" switch.
   void setQuitSmoking(bool value) {
-    state = state.copyWith(quitSmoking: value);
+    state = state.copyWith(
+      quitSmoking: value,
+      selectedOrder: _syncKey(state.selectedOrder, 'q', value),
+    );
   }
 
   /// Sets the "walk 30 mins daily" switch.
   void setWalkThirtyMinutesDaily(bool value) {
-    state = state.copyWith(walkThirtyMinutesDaily: value);
+    state = state.copyWith(
+      walkThirtyMinutesDaily: value,
+      selectedOrder: _syncKey(state.selectedOrder, 'k', value),
+    );
+  }
+
+  /// Sets the "eat healthier" switch.
+  void setEatHealthier(bool value) {
+    state = state.copyWith(
+      eatHealthier: value,
+      selectedOrder: _syncKey(state.selectedOrder, 'e', value),
+    );
+  }
+
+  /// Toggles an RS2 habit key (`q`, `b`, `w`, `k`, `e`).
+  void toggleHabit(String key) {
+    switch (key) {
+      case 'q':
+        setQuitSmoking(!state.quitSmoking);
+      case 'b':
+        setBloodPressureMmHg(
+          state.isLowerBpSelected ? 0 : LifestyleInputs.maxBloodPressureMmHg,
+        );
+      case 'w':
+        setWeightKg(
+          state.isLoseWeightSelected ? 0 : LifestyleInputs.maxWeightKg,
+        );
+      case 'k':
+        setWalkThirtyMinutesDaily(!state.walkThirtyMinutesDaily);
+      case 'e':
+        setEatHealthier(!state.eatHealthier);
+    }
+  }
+
+  /// Resets all habits to unselected.
+  void reset() {
+    state = const LifestyleInputs();
   }
 }
 
+/// The live baseline risk percentage used to anchor projections.
+final simulationBaselineProvider = Provider<int>((Ref ref) {
+  final session = ref.watch(assessmentSessionProvider);
+  if (session.hasLiveAssessment) {
+    final live = session.trajectorySummary.projected ??
+        session.trajectorySummary.today ??
+        session.cardiovascularRiskPercent?.round();
+    if (live != null) {
+      return live.clamp(1, 100);
+    }
+  }
+  return RiskProjection.baselineRisk;
+});
+
 /// The risk projection of the current [lifestyleInputsProvider] value.
 /// Uses backend counterfactual result when available, otherwise responsive
-/// client-side projection.
+/// client-side projection anchored to [simulationBaselineProvider].
 final riskProjectionProvider = Provider<RiskProjection>((Ref ref) {
   final inputs = ref.watch(lifestyleInputsProvider);
+  final baseline = ref.watch(simulationBaselineProvider);
   final backendSim = ref.watch(counterfactualSimulationProvider);
   if (backendSim.simulatedPercent != null && backendSim.baselinePercent != null) {
     final base = backendSim.baselinePercent!.round().clamp(0, 100);
@@ -59,7 +123,7 @@ final riskProjectionProvider = Provider<RiskProjection>((Ref ref) {
       delta: (base - sim).clamp(0, 100),
     );
   }
-  return RiskProjection.from(inputs);
+  return RiskProjection.from(inputs, baseline: baseline);
 });
 
 class CounterfactualSimulationState {
@@ -104,12 +168,16 @@ class CounterfactualSimulationController
         'parameters': <String, dynamic>{'quit': true},
       });
     }
-    if (inputs.weightKg > 0 || inputs.bloodPressureMmHg > 0) {
+    if (inputs.weightKg > 0 ||
+        inputs.bloodPressureMmHg > 0 ||
+        inputs.eatHealthier) {
       interventions.add(<String, dynamic>{
         'intervention_type': 'dietary_modification',
         'parameters': <String, dynamic>{
-          'target_weight_loss_kg': inputs.weightKg,
-          'target_sbp_reduction_mmhg': inputs.bloodPressureMmHg,
+          if (inputs.weightKg > 0) 'target_weight_loss_kg': inputs.weightKg,
+          if (inputs.bloodPressureMmHg > 0)
+            'target_sbp_reduction_mmhg': inputs.bloodPressureMmHg,
+          if (inputs.eatHealthier) 'healthy_diet': true,
         },
       });
     }

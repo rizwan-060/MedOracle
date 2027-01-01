@@ -10,20 +10,22 @@ import 'dart:math' as math;
 
 /// The lifestyle changes the user is testing.
 ///
-/// The defaults mirror the design reference: 5 kg of weight loss, a 10 mmHg
-/// blood pressure drop, no smoking and no daily walk.
+/// Defaults to zero habits selected so RS2 opens with an empty plan until
+/// the user picks habits (matching `RS2_TrajectoryWhatIf.dc.html`).
 class LifestyleInputs {
   const LifestyleInputs({
-    this.weightKg = defaultWeightKg,
-    this.bloodPressureMmHg = defaultBloodPressureMmHg,
-    this.quitSmoking = true,
+    this.weightKg = 0,
+    this.bloodPressureMmHg = 0,
+    this.quitSmoking = false,
     this.walkThirtyMinutesDaily = false,
+    this.eatHealthier = false,
+    this.selectedOrder = const <String>[],
   });
 
-  /// Default weight reduction, in kilograms.
+  /// Default weight reduction when Lose Weight is toggled, in kilograms.
   static const int defaultWeightKg = 5;
 
-  /// Default blood pressure reduction, in mmHg.
+  /// Default blood pressure reduction when Lower BP is toggled, in mmHg.
   static const int defaultBloodPressureMmHg = 10;
 
   /// Largest weight reduction the slider allows.
@@ -47,6 +49,16 @@ class LifestyleInputs {
   /// Whether the user walks 30 minutes every day.
   final bool walkThirtyMinutesDaily;
 
+  /// Whether the user commits to eating healthier.
+  final bool eatHealthier;
+
+  /// Selection order of RS2 habit keys (`q`, `b`, `w`, `k`, `e`).
+  final List<String> selectedOrder;
+
+  bool get isLoseWeightSelected => weightKg > 0;
+  bool get isLowerBpSelected => bloodPressureMmHg > 0;
+  bool get hasAnySelection => selectedOrder.isNotEmpty;
+
   /// Read-out of the weight slider, e.g. `-5 kg`.
   String get weightLabel {
     return weightKg == 0 ? '0 kg' : '$minusSign$weightKg kg';
@@ -65,6 +77,8 @@ class LifestyleInputs {
     int? bloodPressureMmHg,
     bool? quitSmoking,
     bool? walkThirtyMinutesDaily,
+    bool? eatHealthier,
+    List<String>? selectedOrder,
   }) {
     return LifestyleInputs(
       weightKg: weightKg ?? this.weightKg,
@@ -72,6 +86,8 @@ class LifestyleInputs {
       quitSmoking: quitSmoking ?? this.quitSmoking,
       walkThirtyMinutesDaily:
           walkThirtyMinutesDaily ?? this.walkThirtyMinutesDaily,
+      eatHealthier: eatHealthier ?? this.eatHealthier,
+      selectedOrder: selectedOrder ?? this.selectedOrder,
     );
   }
 }
@@ -87,7 +103,7 @@ class RiskProjection {
     required this.delta,
   });
 
-  /// The user's current 1-year risk, before any change.
+  /// Default baseline 1-year risk when no live backend trajectory is present.
   static const int baselineRisk = 29;
 
   /// Points removed per kilogram of weight loss (4 points across 15 kg).
@@ -99,8 +115,17 @@ class RiskProjection {
   /// Points removed by quitting smoking.
   static const int quitSmokingPoints = 7;
 
+  /// Points removed by lowering blood pressure.
+  static const int lowerBloodPressurePoints = 5;
+
+  /// Points removed by losing weight.
+  static const int loseWeightPoints = 4;
+
   /// Points removed by walking 30 minutes a day.
   static const int walkThirtyMinutesDailyPoints = 3;
+
+  /// Points removed by eating healthier.
+  static const int eatHealthierPoints = 2;
 
   /// Risk before the lifestyle changes, out of 100.
   final int baseline;
@@ -125,20 +150,24 @@ class RiskProjection {
     return '$delta points lower';
   }
 
-  /// Projects [inputs] onto the baseline risk.
-  static RiskProjection from(LifestyleInputs inputs) {
+  /// Projects [inputs] onto [baseline] (defaults to [baselineRisk]).
+  static RiskProjection from(
+    LifestyleInputs inputs, {
+    int baseline = baselineRisk,
+  }) {
     final double removed =
         inputs.weightKg * weightPointsPerKg +
         inputs.bloodPressureMmHg * bloodPressurePointsPerMmHg +
         (inputs.quitSmoking ? quitSmokingPoints : 0) +
-        (inputs.walkThirtyMinutesDaily ? walkThirtyMinutesDailyPoints : 0);
+        (inputs.walkThirtyMinutesDaily ? walkThirtyMinutesDailyPoints : 0) +
+        (inputs.eatHealthier ? eatHealthierPoints : 0);
 
-    final int simulated = math.max(1, (baselineRisk - removed).round());
+    final int simulated = math.max(1, (baseline - removed).round());
 
     return RiskProjection(
-      baseline: baselineRisk,
+      baseline: baseline,
       simulated: simulated,
-      delta: baselineRisk - simulated,
+      delta: math.max(0, baseline - simulated),
     );
   }
 }
