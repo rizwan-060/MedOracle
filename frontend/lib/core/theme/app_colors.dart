@@ -7,6 +7,38 @@ import 'package:material_ui/material_ui.dart';
 abstract final class AppColors {
   //
   // ---------------------------------------------------------------------------
+  // Canonical `medoracle-common` SKILL.md Tokens
+  // ---------------------------------------------------------------------------
+  //
+  static const Color slate = Color(0xFF4D738F);
+  static const Color slateDark = Color(0xFF3A5B74);
+  static const Color slateDarkest = Color(0xFF2B4A60);
+  static const Color lineBlue = Color(0xFF557C93);
+  static const Color terracotta = Color(0xFFB5583A);
+  static const Color orangeRed = Color(0xFFC84C27);
+  static const Color orangeAccent = Color(0xFFE04E26);
+  static const Color cream = Color(0xFFFAF9F5);
+  static const Color white = Color(0xFFFFFFFF);
+  static const Color ink = Color(0xFF1E2A33);
+  static const Color doctorInk = Color(0xFF1E252B);
+  static const Color grey = Color(0xFF6C757D);
+  static const Color line = Color(0xFFD5CFC4);
+  static const Color mist = Color(0xFFE8EFF4);
+  static const Color mistBorder = Color(0xFFC3D3DE);
+  static const Color peach = Color(0xFFFDF1E6);
+  static const Color peachBorder = Color(0xFFF3C9A4);
+  static const Color sage = Color(0xFFDCE6E2);
+  static const Color sageBorder = Color(0xFFBCCDC6);
+  static const Color sand = Color(0xFFF3EEE4);
+  static const Color sandBorder = Color(0xFFE0D6C3);
+  static const Color green = Color(0xFF2D7D68);
+  static const Color amber = Color(0xFFC58A1F);
+  static const Color headerSubtitle = Color(0xFFF0F5F8);
+  static const Color glassFill = Color(0x2EFFFFFF);
+  static const Color glassBorder = Color(0x4DFFFFFF);
+
+  //
+  // ---------------------------------------------------------------------------
   // Strict AGENTS.md Design Tokens
   // ---------------------------------------------------------------------------
   //
