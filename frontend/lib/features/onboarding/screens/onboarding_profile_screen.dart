@@ -8,10 +8,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/routing/route_names.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_text.dart';
 import '../navigation/onboarding_navigation.dart';
 import '../providers/onboarding_provider.dart';
 import '../widgets/onboarding_shell.dart';
-import '../widgets/onboarding_type.dart';
 
 const List<String> _bloodTypes = <String>[
   'A+',
@@ -610,10 +610,10 @@ class _NoteSurface extends StatelessWidget {
             children: <Widget>[
               Text(
                 label.toUpperCase(),
-                style: OnboardingType.sans(
-                  11,
-                  FontWeight.w500,
-                  filled
+                style: AppText.lexend(
+                  size: 11,
+                  weight: FontWeight.w500,
+                  color: filled
                       ? AppColors.onboardingLabelInk
                       : AppColors.onboardingHint,
                   spacing: 0.08 * 11,
@@ -629,10 +629,12 @@ class _NoteSurface extends StatelessWidget {
                         filled ? value : '—',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: OnboardingType.serif(
-                          17,
-                          FontWeight.w700,
-                          filled ? AppColors.deepInk : AppColors.onboardingLine,
+                        style: AppText.newsreader(
+                          size: 17,
+                          weight: FontWeight.w700,
+                          color: filled
+                              ? AppColors.deepInk
+                              : AppColors.onboardingLine,
                           height: 24 / 17,
                         ),
                       ),
@@ -735,10 +737,10 @@ class _QuestionCard extends StatelessWidget {
               Text(
                 _hints[step],
                 textAlign: TextAlign.center,
-                style: OnboardingType.sans(
-                  14,
-                  FontWeight.w400,
-                  AppColors.onboardingMutedInk,
+                style: AppText.lexend(
+                  size: 14,
+                  weight: FontWeight.w400,
+                  color: AppColors.onboardingMutedInk,
                   height: 20 / 14,
                 ),
               ),
@@ -775,10 +777,10 @@ class _QuestionCard extends StatelessWidget {
     return Text(
       _titles[step],
       textAlign: TextAlign.center,
-      style: OnboardingType.serif(
-        22,
-        FontWeight.w700,
-        AppColors.deepInk,
+      style: AppText.newsreader(
+        size: 22,
+        weight: FontWeight.w700,
+        color: AppColors.deepInk,
         height: 28 / 22,
       ),
     );
@@ -798,10 +800,10 @@ class _OptionalPill extends StatelessWidget {
       ),
       child: Text(
         'optional',
-        style: OnboardingType.sans(
-          14,
-          FontWeight.w400,
-          AppColors.onboardingMutedInk,
+        style: AppText.lexend(
+          size: 14,
+          weight: FontWeight.w400,
+          color: AppColors.onboardingMutedInk,
         ),
       ),
     );
@@ -882,19 +884,19 @@ class _AgeNumberBox extends StatelessWidget {
         children: <Widget>[
           Text(
             '$age',
-            style: OnboardingType.serif(
-              40,
-              FontWeight.w700,
-              AppColors.deepInk,
+            style: AppText.newsreader(
+              size: 40,
+              weight: FontWeight.w700,
+              color: AppColors.deepInk,
               height: 44 / 40,
             ),
           ),
           Text(
             'years old',
-            style: OnboardingType.sans(
-              12,
-              FontWeight.w500,
-              AppColors.onboardingAgeSubLabel,
+            style: AppText.lexend(
+              size: 12,
+              weight: FontWeight.w500,
+              color: AppColors.onboardingAgeSubLabel,
               height: 16 / 12,
             ),
           ),
@@ -1047,10 +1049,10 @@ class _ChoiceButton extends StatelessWidget {
           child: Center(
             child: Text(
               label,
-              style: OnboardingType.sans(
-                16,
-                FontWeight.w500,
-                selected ? AppColors.authOnSlate : AppColors.deepInk,
+              style: AppText.lexend(
+                size: 16,
+                weight: FontWeight.w500,
+                color: selected ? AppColors.authOnSlate : AppColors.deepInk,
               ),
             ),
           ),
@@ -1143,10 +1145,10 @@ class _DropChoice extends StatelessWidget {
               ),
               Text(
                 label,
-                style: OnboardingType.sans(
-                  15,
-                  FontWeight.w500,
-                  selected ? AppColors.authOnSlate : AppColors.deepInk,
+                style: AppText.lexend(
+                  size: 15,
+                  weight: FontWeight.w500,
+                  color: selected ? AppColors.authOnSlate : AppColors.deepInk,
                 ),
               ),
             ],

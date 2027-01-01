@@ -5,10 +5,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/routing/route_names.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_text.dart';
 import '../navigation/onboarding_navigation.dart';
 import '../providers/onboarding_provider.dart';
 import '../widgets/onboarding_shell.dart';
-import '../widgets/onboarding_type.dart';
 
 /// Onboarding 5 — Your daily habits.
 ///
@@ -212,10 +212,10 @@ class _HabitQuestionCardState extends State<_HabitQuestionCard>
         Text(
           widget.question.title,
           textAlign: TextAlign.center,
-          style: OnboardingType.serif(
-            22,
-            FontWeight.w600,
-            AppColors.deepInk,
+          style: AppText.newsreader(
+            size: 22,
+            weight: FontWeight.w600,
+            color: AppColors.deepInk,
             height: 28 / 22,
           ),
         ),
@@ -223,10 +223,10 @@ class _HabitQuestionCardState extends State<_HabitQuestionCard>
         Text(
           widget.question.hint,
           textAlign: TextAlign.center,
-          style: OnboardingType.sans(
-            14,
-            FontWeight.w400,
-            AppColors.onboardingMutedInk,
+          style: AppText.lexend(
+            size: 14,
+            weight: FontWeight.w400,
+            color: AppColors.onboardingMutedInk,
             height: 20 / 14,
           ),
         ),
@@ -384,12 +384,12 @@ class _SegmentedOptions extends StatelessWidget {
                             child: Text(
                               options[i],
                               textAlign: TextAlign.center,
-                              style: OnboardingType.sans(
-                                13,
-                                selected == i
+                              style: AppText.lexend(
+                                size: 13,
+                                weight: selected == i
                                     ? FontWeight.w700
                                     : FontWeight.w500,
-                                selected == i
+                                color: selected == i
                                     ? AppColors.headerText
                                     : AppColors.onboardingMutedInk,
                               ),
@@ -430,20 +430,20 @@ class _SleepStepper extends StatelessWidget {
           children: <Widget>[
             Text(
               sleep.toStringAsFixed(1),
-              style: OnboardingType.sans(
-                38,
-                FontWeight.w600,
-                AppColors.deepInk,
+              style: AppText.lexend(
+                size: 38,
+                weight: FontWeight.w600,
+                color: AppColors.deepInk,
                 height: 1,
               ),
             ),
             const SizedBox(height: 4),
             Text(
               'hours',
-              style: OnboardingType.sans(
-                13,
-                FontWeight.w500,
-                AppColors.onboardingMutedInk,
+              style: AppText.lexend(
+                size: 13,
+                weight: FontWeight.w500,
+                color: AppColors.onboardingMutedInk,
               ),
             ),
           ],
