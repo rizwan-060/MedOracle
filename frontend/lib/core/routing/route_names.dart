@@ -1,5 +1,8 @@
 /// Route paths and names for the MedOracle router.
 abstract final class RouteNames {
+  // --- Splash -----------------------------------------------------------------
+  static const String splash = '/splash';
+
   // --- Onboarding -------------------------------------------------------------
   static const String onboardingRoot = '/onboarding';
   static const String onboardingWelcome = '$onboardingRoot/welcome';
