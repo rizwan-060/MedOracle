@@ -2,13 +2,13 @@ import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/auth/auth_provider.dart';
 import '../../../core/routing/route_names.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../core/theme/app_text_styles.dart';
+import '../../../core/theme/app_text.dart';
+import '../../../core/widgets/app_header.dart';
 import '../../simulation/models/simulation_models.dart';
 import '../../simulation/providers/simulation_providers.dart';
 import '../providers/assessment_session_provider.dart';
@@ -174,11 +174,15 @@ class Rs2TrajectoryWhatIfScreen extends ConsumerWidget {
     final session = ref.watch(assessmentSessionProvider);
     final bool hasLive = session.hasLiveAssessment;
 
-    final Widget header = _Rs2Header(onBack: () => _handleBack(context));
+    final Widget header = AppHeader(
+      title: 'Your next 12 months',
+      subtitle: 'How your heart risk could change.',
+      onBack: () => _handleBack(context),
+    );
 
     if (auth.isAuthenticated && !hasLive) {
       return Scaffold(
-        backgroundColor: AppColors.canvasBackground,
+        backgroundColor: AppColors.cream,
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
@@ -188,9 +192,9 @@ class Rs2TrajectoryWhatIfScreen extends ConsumerWidget {
               child: Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  color: AppColors.cardSurface,
+                  color: AppColors.white,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.borderSubtle, width: 1.5),
+                  border: Border.all(color: AppColors.line, width: 1.5),
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -198,19 +202,19 @@ class Rs2TrajectoryWhatIfScreen extends ConsumerWidget {
                   children: <Widget>[
                     Text(
                       'No risk trajectory yet',
-                      style: AppTextStyles.instrumentSerif(
-                        fontSize: 24,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.headerText,
+                      style: AppText.newsreader(
+                        size: 24,
+                        weight: FontWeight.w700,
+                        color: AppColors.slate,
                       ),
                     ),
                     const SizedBox(height: 8),
                     Text(
                       'Complete an assessment first to see your 12-month risk projection and lifestyle impact.',
-                      style: GoogleFonts.lexend(
-                        fontSize: 14,
+                      style: AppText.lexend(
+                        size: 14,
                         height: 20 / 14,
-                        color: AppColors.deepInk,
+                        color: AppColors.ink,
                       ),
                     ),
                   ],
@@ -266,10 +270,10 @@ class Rs2TrajectoryWhatIfScreen extends ConsumerWidget {
                           simLevelLabel,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.newsreader(
-                            fontSize: 36,
+                          style: AppText.newsreader(
+                            size: 36,
                             height: 42 / 36,
-                            fontWeight: FontWeight.w700,
+                            weight: FontWeight.w700,
                             color: simColor,
                           ),
                         ),
@@ -279,10 +283,10 @@ class Rs2TrajectoryWhatIfScreen extends ConsumerWidget {
                         child: Text(
                           statusText,
                           textAlign: TextAlign.right,
-                          style: GoogleFonts.lexend(
-                            fontSize: 13,
+                          style: AppText.lexend(
+                            size: 13,
                             height: 18 / 13,
-                            fontWeight: FontWeight.w500,
+                            weight: FontWeight.w500,
                             color: count > 0
                                 ? AppColors.submittedGreen
                                 : AppColors.rs2SegmentLabelInk,
@@ -311,8 +315,8 @@ class Rs2TrajectoryWhatIfScreen extends ConsumerWidget {
                           child: Text(
                             label,
                             textAlign: TextAlign.center,
-                            style: GoogleFonts.lexend(
-                              fontSize: 11.5,
+                            style: AppText.lexend(
+                              size: 11.5,
                               height: 16 / 11.5,
                               color: AppColors.rs2SegmentLabelInk,
                             ),
@@ -370,9 +374,9 @@ class Rs2TrajectoryWhatIfScreen extends ConsumerWidget {
                       )
                     : Text(
                         count > 0 ? 'Save my plan' : 'Pick a habit to start',
-                        style: GoogleFonts.lexend(
-                          fontSize: 15.5,
-                          fontWeight: FontWeight.w600,
+                        style: AppText.lexend(
+                          size: 15.5,
+                          weight: FontWeight.w600,
                           color: AppColors.cardSurface,
                         ),
                       ),
@@ -403,69 +407,6 @@ class _Rs2HabitDef {
   final String switchHint;
   final String planHint;
   final bool fullWidth;
-}
-
-class _Rs2Header extends StatelessWidget {
-  const _Rs2Header({required this.onBack});
-
-  final VoidCallback onBack;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      constraints: const BoxConstraints(minHeight: 207),
-      padding: const EdgeInsets.fromLTRB(24, 52, 24, 30),
-      decoration: const BoxDecoration(
-        color: AppColors.headerBg,
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(40)),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          SizedBox(
-            width: 44,
-            height: 44,
-            child: OutlinedButton(
-              onPressed: onBack,
-              style: OutlinedButton.styleFrom(
-                padding: EdgeInsets.zero,
-                shape: const CircleBorder(),
-                side: const BorderSide(color: AppColors.cardSurface, width: 1.5),
-                foregroundColor: AppColors.cardSurface,
-              ),
-              child: const Icon(
-                Icons.chevron_left,
-                size: 22,
-                color: AppColors.cardSurface,
-                semanticLabel: 'Back',
-              ),
-            ),
-          ),
-          const SizedBox(height: 24),
-          Text(
-            'Your next 12 months',
-            style: GoogleFonts.newsreader(
-              fontSize: 24,
-              height: 28 / 24,
-              fontWeight: FontWeight.w700,
-              color: AppColors.cardSurface,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'How your heart risk could change.',
-            style: GoogleFonts.lexend(
-              fontSize: 14,
-              height: 20 / 14,
-              fontWeight: FontWeight.w400,
-              color: AppColors.intakeAutosaveInk,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _RiskSegmentBar extends StatelessWidget {
@@ -548,10 +489,10 @@ class _RiskSegmentBar extends StatelessWidget {
                     children: <Widget>[
                       Text(
                         'Today',
-                        style: GoogleFonts.lexend(
-                          fontSize: 10.5,
+                        style: AppText.lexend(
+                          size: 10.5,
                           height: 14 / 10.5,
-                          fontWeight: FontWeight.w500,
+                          weight: FontWeight.w500,
                           color: AppColors.deepInk,
                         ),
                       ),
@@ -656,11 +597,11 @@ class _MyPlanNotepad extends StatelessWidget {
                         'My plan',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.newsreader(
+                        style: AppText.newsreader(
                           fontStyle: FontStyle.italic,
-                          fontSize: 18,
+                          size: 18,
                           height: 22 / 18,
-                          fontWeight: FontWeight.w600,
+                          weight: FontWeight.w600,
                           color: AppColors.intakeSlateDark,
                         ),
                       ),
@@ -672,11 +613,11 @@ class _MyPlanNotepad extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.right,
-                        style: GoogleFonts.lexend(
-                          fontSize: 10.5,
+                        style: AppText.lexend(
+                          size: 10.5,
                           height: 14 / 10.5,
-                          letterSpacing: 1.05,
-                          fontWeight: FontWeight.w500,
+                          spacing: 1.05,
+                          weight: FontWeight.w500,
                           color: AppColors.rs2NotepadCaption,
                         ),
                       ),
@@ -701,9 +642,10 @@ class _MyPlanNotepad extends StatelessWidget {
                                   'Your first habit goes here…',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: GoogleFonts.newsreader(
+                                  style: AppText.newsreader(
                                     fontStyle: FontStyle.italic,
-                                    fontSize: 15.5,
+                                    size: 15.5,
+                                    weight: FontWeight.w500,
                                     color: AppColors.rs2PlaceholderInk,
                                   ),
                                 ),
@@ -739,10 +681,10 @@ class _MyPlanNotepad extends StatelessWidget {
                                           alignment: Alignment.center,
                                           child: Text(
                                             '✓',
-                                            style: GoogleFonts.lexend(
-                                              fontSize: 10,
+                                            style: AppText.lexend(
+                                              size: 10,
                                               height: 1,
-                                              fontWeight: FontWeight.w700,
+                                              weight: FontWeight.w700,
                                               color: AppColors.headerBg,
                                             ),
                                           ),
@@ -752,10 +694,10 @@ class _MyPlanNotepad extends StatelessWidget {
                                           child: Text(
                                             item.planTitle,
                                             overflow: TextOverflow.ellipsis,
-                                            style: GoogleFonts.newsreader(
-                                              fontSize: 16.5,
+                                            style: AppText.newsreader(
+                                              size: 16.5,
                                               height: 22 / 16.5,
-                                              fontWeight: FontWeight.w500,
+                                              weight: FontWeight.w500,
                                               color: AppColors.deepInk,
                                             ),
                                           ),
@@ -763,8 +705,8 @@ class _MyPlanNotepad extends StatelessWidget {
                                         const SizedBox(width: 8),
                                         Text(
                                           item.planHint,
-                                          style: GoogleFonts.lexend(
-                                            fontSize: 11,
+                                          style: AppText.lexend(
+                                            size: 11,
                                             color: AppColors.submittedGreen,
                                           ),
                                         ),
@@ -929,10 +871,10 @@ class _HabitSwitchTile extends StatelessWidget {
                         habit.switchTitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.lexend(
-                          fontSize: 14.5,
+                        style: AppText.lexend(
+                          size: 14.5,
                           height: 19 / 14.5,
-                          fontWeight: FontWeight.w600,
+                          weight: FontWeight.w600,
                           color: selected
                               ? AppColors.cardSurface
                               : AppColors.deepInk,
@@ -942,8 +884,8 @@ class _HabitSwitchTile extends StatelessWidget {
                         habit.switchHint,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.lexend(
-                          fontSize: 12,
+                        style: AppText.lexend(
+                          size: 12,
                           height: 16 / 12,
                           color: selected
                               ? AppColors.rs2HabitMutedSelected
@@ -973,10 +915,10 @@ class _HabitSwitchTile extends StatelessWidget {
                   child: selected
                       ? Text(
                           '✓',
-                          style: GoogleFonts.lexend(
-                            fontSize: 12,
+                          style: AppText.lexend(
+                            size: 12,
                             height: 1,
-                            fontWeight: FontWeight.w700,
+                            weight: FontWeight.w700,
                             color: AppColors.headerBg,
                           ),
                         )
