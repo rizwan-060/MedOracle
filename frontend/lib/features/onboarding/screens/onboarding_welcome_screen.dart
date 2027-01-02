@@ -4,11 +4,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/routing/route_names.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_text.dart';
 import '../navigation/onboarding_navigation.dart';
 import '../widgets/onboarding_illustrations.dart';
-import '../widgets/onboarding_progress.dart';
 import '../widgets/onboarding_shell.dart';
-import '../widgets/onboarding_type.dart';
 
 /// Onboarding 1 — Welcome.
 ///
@@ -150,7 +149,7 @@ class _OnboardingWelcomeScreenState extends State<OnboardingWelcomeScreen> {
                         ),
                       ),
                     ),
-                    OnboardingDots(index: _current, onTap: _goTo),
+                    _WelcomeDots(index: _current, onTap: _goTo),
                   ],
                 ),
               ),
@@ -231,30 +230,30 @@ class _WelcomeCard extends StatelessWidget {
                 const SizedBox(height: 16),
                 Text(
                   data.title,
-                  style: OnboardingType.serif(
-                    23,
-                    FontWeight.w600,
-                    AppColors.deepInk,
+                  style: AppText.newsreader(
+                    size: 23,
+                    weight: FontWeight.w600,
+                    color: AppColors.deepInk,
                     height: 28 / 23,
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   data.subtitle,
-                  style: OnboardingType.sans(
-                    15,
-                    FontWeight.w500,
-                    AppColors.headerText,
+                  style: AppText.lexend(
+                    size: 15,
+                    weight: FontWeight.w500,
+                    color: AppColors.headerText,
                     height: 22 / 15,
                   ),
                 ),
                 const SizedBox(height: 8),
                 Text(
                   data.body,
-                  style: OnboardingType.sans(
-                    14.5,
-                    FontWeight.w300,
-                    AppColors.deepInk.withValues(alpha: 0.8),
+                  style: AppText.lexend(
+                    size: 14.5,
+                    weight: FontWeight.w300,
+                    color: AppColors.deepInk.withValues(alpha: 0.8),
                     height: 22 / 14.5,
                   ),
                 ),
@@ -302,13 +301,53 @@ class _Pill extends StatelessWidget {
           const SizedBox(width: 6),
           Text(
             label,
-            style: OnboardingType.sans(
-              12.5,
-              FontWeight.w500,
-              AppColors.deepInk,
+            style: AppText.lexend(
+              size: 12.5,
+              weight: FontWeight.w500,
+              color: AppColors.deepInk,
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _WelcomeDots extends StatelessWidget {
+  const _WelcomeDots({required this.index, required this.onTap});
+
+  final int index;
+  final ValueChanged<int> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: List<Widget>.generate(3, (int i) {
+          final bool active = i == index;
+          return Semantics(
+            button: true,
+            label: 'Feature card ${i + 1}',
+            child: GestureDetector(
+              onTap: () => onTap(i),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 400),
+                curve: Curves.ease,
+                width: active ? 24 : 8,
+                height: 8,
+                margin: EdgeInsets.only(right: i == 2 ? 0 : 8),
+                decoration: BoxDecoration(
+                  color: active
+                      ? AppColors.slate
+                      : AppColors.slate.withValues(alpha: 0.25),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+            ),
+          );
+        }),
       ),
     );
   }

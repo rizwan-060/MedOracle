@@ -4,9 +4,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/routing/route_names.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_text.dart';
 import '../navigation/onboarding_navigation.dart';
 import '../widgets/onboarding_shell.dart';
-import '../widgets/onboarding_type.dart';
 
 const Duration _motionDuration = Duration(milliseconds: 250);
 const int _coreTarget = 5;
@@ -521,10 +521,10 @@ class _CoreButton extends StatelessWidget {
                           child: Text(
                             'Consensus Engine',
                             textAlign: TextAlign.center,
-                            style: OnboardingType.sans(
-                              10,
-                              FontWeight.w600,
-                              AppColors.authOnSlate,
+                            style: AppText.lexend(
+                              size: 10,
+                              weight: FontWeight.w600,
+                              color: AppColors.authOnSlate,
                               height: 1.1,
                               spacing: 0.2,
                             ),
@@ -599,10 +599,10 @@ class _AgentNode extends StatelessWidget {
                     Text(
                       spec.label,
                       textAlign: TextAlign.center,
-                      style: OnboardingType.sans(
-                        10.5,
-                        FontWeight.w700,
-                        AppColors.onboardingLabelInk,
+                      style: AppText.lexend(
+                        size: 10.5,
+                        weight: FontWeight.w700,
+                        color: AppColors.onboardingLabelInk,
                         height: 12 / 10.5,
                       ),
                     ),
@@ -740,10 +740,10 @@ class _InfoCardContent extends StatelessWidget {
             Expanded(
               child: Text(
                 heading,
-                style: OnboardingType.serif(
-                  19,
-                  FontWeight.w700,
-                  AppColors.deepInk,
+                style: AppText.newsreader(
+                  size: 19,
+                  weight: FontWeight.w700,
+                  color: AppColors.deepInk,
                   height: 24 / 19,
                 ),
               ),
@@ -753,10 +753,10 @@ class _InfoCardContent extends StatelessWidget {
         const SizedBox(height: 6),
         Text(
           body,
-          style: OnboardingType.sans(
-            14,
-            FontWeight.w400,
-            AppColors.onboardingInfoBody,
+          style: AppText.lexend(
+            size: 14,
+            weight: FontWeight.w400,
+            color: AppColors.onboardingInfoBody,
             height: 21 / 14,
           ),
         ),

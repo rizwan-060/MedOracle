@@ -1,11 +1,11 @@
 import 'dart:ui' show ImageFilter;
 
 import 'package:go_router/go_router.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/routing/route_names.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_text.dart';
 
 /// Backward-compatible alias for [Sp1SplashScreen].
 typedef SplashScreen = Sp1SplashScreen;
@@ -137,10 +137,10 @@ class _Sp1SplashScreenState extends State<Sp1SplashScreen>
                       child: Text(
                         'Decision support only \u00B7 not a diagnosis',
                         textAlign: TextAlign.center,
-                        style: GoogleFonts.lexend(
-                          fontSize: 12,
+                        style: AppText.lexend(
+                          size: 12,
                           height: 18 / 12,
-                          fontWeight: FontWeight.w400,
+                          weight: FontWeight.w400,
                           color: AppColors.rs2HabitMutedIdle,
                         ),
                       ),
@@ -286,23 +286,23 @@ class _SplashGlassCard extends StatelessWidget {
                       children: <InlineSpan>[
                         TextSpan(
                           text: 'Med',
-                          style: GoogleFonts.newsreader(
-                            fontSize: 48,
+                          style: AppText.newsreader(
+                            size: 48,
                             height: 54 / 48,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.48,
-                            color: AppColors.intakeSlateDark,
+                            weight: FontWeight.w700,
+                            spacing: -0.48,
+                            color: AppColors.slateDark,
                           ),
                         ),
                         TextSpan(
                           text: 'Oracle',
-                          style: GoogleFonts.newsreader(
-                            fontSize: 48,
+                          style: AppText.newsreader(
+                            size: 48,
                             height: 54 / 48,
                             fontStyle: FontStyle.italic,
-                            fontWeight: FontWeight.w500,
-                            letterSpacing: -0.48,
-                            color: AppColors.terracottaAccent,
+                            weight: FontWeight.w500,
+                            spacing: -0.48,
+                            color: AppColors.terracotta,
                           ),
                         ),
                       ],
@@ -313,11 +313,11 @@ class _SplashGlassCard extends StatelessWidget {
                   Text(
                     'Understand your health, one clear step at a time.',
                     textAlign: TextAlign.center,
-                    style: GoogleFonts.lexend(
-                      fontSize: 15,
+                    style: AppText.lexend(
+                      size: 15,
                       height: 23 / 15,
-                      fontWeight: FontWeight.w400,
-                      color: AppColors.intakeSlateDark,
+                      weight: FontWeight.w400,
+                      color: AppColors.slateDark,
                     ),
                   ),
                   const SizedBox(height: 18),

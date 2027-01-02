@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
-import 'onboarding_type.dart';
+import '../../../core/theme/app_text.dart';
 
 /// Illustration frame and canvas painters used by the Welcome cards.
 ///
@@ -121,19 +121,19 @@ class ReportIllustrationPainter extends CustomPainter {
       canvas,
       'About you',
       const Offset(42, 36),
-      OnboardingType.sans(11, FontWeight.w500, AppColors.headerText),
+      AppText.lexend(size: 11, weight: FontWeight.w500, color: AppColors.headerText),
     );
     _CanvasKit.text(
       canvas,
       'Daily habits',
       const Offset(42, 79),
-      OnboardingType.sans(11, FontWeight.w500, AppColors.headerText),
+      AppText.lexend(size: 11, weight: FontWeight.w500, color: AppColors.headerText),
     );
     _CanvasKit.text(
       canvas,
       'Health history',
       const Offset(42, 122),
-      OnboardingType.sans(11, FontWeight.w500, AppColors.headerText),
+      AppText.lexend(size: 11, weight: FontWeight.w500, color: AppColors.headerText),
     );
 
     canvas.drawPath(
@@ -160,7 +160,7 @@ class ReportIllustrationPainter extends CustomPainter {
       canvas,
       'Your report',
       const Offset(233, 34),
-      OnboardingType.sans(11, FontWeight.w500, AppColors.headerText),
+      AppText.lexend(size: 11, weight: FontWeight.w500, color: AppColors.headerText),
       align: TextAlign.center,
     );
 
@@ -296,7 +296,11 @@ class ConsensusIllustrationPainter extends CustomPainter {
       canvas,
       'Agreed',
       const Offset(138, 121),
-      OnboardingType.sans(12, FontWeight.w600, AppColors.authInputSurface),
+      AppText.lexend(
+        size: 12,
+        weight: FontWeight.w600,
+        color: AppColors.authInputSurface,
+      ),
       align: TextAlign.center,
     );
 
@@ -366,10 +370,10 @@ class TrajectoryIllustrationPainter extends CustomPainter {
       canvas,
       'If nothing changes',
       const Offset(112, 48),
-      OnboardingType.sans(
-        11,
-        FontWeight.w500,
-        AppColors.headerText.withValues(alpha: 0.7),
+      AppText.lexend(
+        size: 11,
+        weight: FontWeight.w500,
+        color: AppColors.headerText.withValues(alpha: 0.7),
       ),
       align: TextAlign.center,
     );
@@ -377,27 +381,31 @@ class TrajectoryIllustrationPainter extends CustomPainter {
       canvas,
       'With small changes',
       const Offset(168, 108),
-      OnboardingType.sans(11, FontWeight.w500, AppColors.headerText),
+      AppText.lexend(
+        size: 11,
+        weight: FontWeight.w500,
+        color: AppColors.headerText,
+      ),
       align: TextAlign.center,
     );
     _CanvasKit.text(
       canvas,
       'Today',
       const Offset(30, 136),
-      OnboardingType.sans(
-        10.5,
-        FontWeight.w400,
-        AppColors.headerText.withValues(alpha: 0.75),
+      AppText.lexend(
+        size: 10.5,
+        weight: FontWeight.w400,
+        color: AppColors.headerText.withValues(alpha: 0.75),
       ),
     );
     _CanvasKit.text(
       canvas,
       'In 10 years',
       const Offset(282, 136),
-      OnboardingType.sans(
-        10.5,
-        FontWeight.w400,
-        AppColors.headerText.withValues(alpha: 0.75),
+      AppText.lexend(
+        size: 10.5,
+        weight: FontWeight.w400,
+        color: AppColors.headerText.withValues(alpha: 0.75),
       ),
       align: TextAlign.right,
     );

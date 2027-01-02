@@ -3,10 +3,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/routing/route_names.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_text.dart';
 import '../navigation/onboarding_navigation.dart';
 import '../providers/onboarding_provider.dart';
 import '../widgets/onboarding_shell.dart';
-import '../widgets/onboarding_type.dart';
 
 /// Onboarding 4 — Now, your body.
 ///
@@ -424,45 +424,49 @@ class _BmiReadout extends StatelessWidget {
       children: <Widget>[
         Text(
           'BMI',
-          style: OnboardingType.sans(
-            13,
-            FontWeight.w500,
-            AppColors.headerText.withValues(alpha: 0.8),
+          style: AppText.lexend(
+            size: 13,
+            weight: FontWeight.w500,
+            color: AppColors.headerText.withValues(alpha: 0.8),
           ),
         ),
         const SizedBox(height: 4),
         Text(
           number,
-          style: OnboardingType.serif(
-            36,
-            FontWeight.w600,
-            AppColors.deepInk,
+          style: AppText.newsreader(
+            size: 36,
+            weight: FontWeight.w600,
+            color: AppColors.deepInk,
             height: 38 / 36,
           ),
         ),
         const SizedBox(height: 4),
         Text(
           status,
-          style: OnboardingType.sans(12, FontWeight.w500, statusColor),
+          style: AppText.lexend(
+            size: 12,
+            weight: FontWeight.w500,
+            color: statusColor,
+          ),
         ),
         const SizedBox(height: 12),
         _BmiBar(fraction: fraction, showPin: bmi > 0),
         const SizedBox(height: 12),
         Text.rich(
           TextSpan(
-            style: OnboardingType.sans(
-              12.5,
-              FontWeight.w300,
-              AppColors.headerText.withValues(alpha: 0.85),
+            style: AppText.lexend(
+              size: 12.5,
+              weight: FontWeight.w300,
+              color: AppColors.headerText.withValues(alpha: 0.85),
             ),
             children: <InlineSpan>[
               const TextSpan(text: 'Waist to height '),
               TextSpan(
                 text: ratio == null ? '--' : ratio.toStringAsFixed(2),
-                style: OnboardingType.sans(
-                  12.5,
-                  FontWeight.w600,
-                  AppColors.deepInk,
+                style: AppText.lexend(
+                  size: 12.5,
+                  weight: FontWeight.w600,
+                  color: AppColors.deepInk,
                 ),
               ),
             ],
@@ -648,10 +652,10 @@ class _MeasurementsCard extends StatelessWidget {
         children: <Widget>[
           Text(
             'Body Measurements',
-            style: OnboardingType.serif(
-              20,
-              FontWeight.w600,
-              AppColors.deepInk,
+            style: AppText.newsreader(
+              size: 20,
+              weight: FontWeight.w600,
+              color: AppColors.deepInk,
               height: 24 / 20,
             ),
           ),
@@ -722,7 +726,11 @@ class _HeightSection extends StatelessWidget {
       children: <Widget>[
         Text(
           'Height',
-          style: OnboardingType.sans(14, FontWeight.w500, AppColors.headerText),
+          style: AppText.lexend(
+            size: 14,
+            weight: FontWeight.w500,
+            color: AppColors.headerText,
+          ),
         ),
         const SizedBox(height: 12),
         Row(
@@ -797,10 +805,10 @@ class _HeightHalf extends StatelessWidget {
                 child: Text(
                   '$value',
                   textAlign: TextAlign.center,
-                  style: OnboardingType.sans(
-                    26,
-                    FontWeight.w600,
-                    AppColors.headerText,
+                  style: AppText.lexend(
+                    size: 26,
+                    weight: FontWeight.w600,
+                    color: AppColors.headerText,
                     height: 1,
                   ),
                 ),
@@ -808,10 +816,10 @@ class _HeightHalf extends StatelessWidget {
               const SizedBox(width: 4),
               Text(
                 unit,
-                style: OnboardingType.sans(
-                  14,
-                  FontWeight.w500,
-                  AppColors.headerText.withValues(alpha: 0.6),
+                style: AppText.lexend(
+                  size: 14,
+                  weight: FontWeight.w500,
+                  color: AppColors.headerText.withValues(alpha: 0.6),
                 ),
               ),
             ],
@@ -941,10 +949,10 @@ class _WeightWaistRow extends StatelessWidget {
                   children: <Widget>[
                     Text(
                       'Weight',
-                      style: OnboardingType.sans(
-                        14,
-                        FontWeight.w500,
-                        AppColors.headerText,
+                      style: AppText.lexend(
+                        size: 14,
+                        weight: FontWeight.w500,
+                        color: AppColors.headerText,
                       ),
                     ),
                     _UnitToggle(
@@ -975,18 +983,18 @@ class _WeightWaistRow extends StatelessWidget {
                 children: <Widget>[
                   Text(
                     'Waist',
-                    style: OnboardingType.sans(
-                      14,
-                      FontWeight.w500,
-                      AppColors.headerText,
+                    style: AppText.lexend(
+                      size: 14,
+                      weight: FontWeight.w500,
+                      color: AppColors.headerText,
                     ),
                   ),
                   Text(
                     'in',
-                    style: OnboardingType.sans(
-                      12,
-                      FontWeight.w500,
-                      AppColors.headerText.withValues(alpha: 0.7),
+                    style: AppText.lexend(
+                      size: 12,
+                      weight: FontWeight.w500,
+                      color: AppColors.headerText.withValues(alpha: 0.7),
                     ),
                   ),
                 ],
@@ -1038,10 +1046,12 @@ class _UnitToggle extends StatelessWidget {
                 ),
                 child: Text(
                   unit,
-                  style: OnboardingType.sans(
-                    11,
-                    FontWeight.w500,
-                    active == unit ? AppColors.deepInk : AppColors.headerText,
+                  style: AppText.lexend(
+                    size: 11,
+                    weight: FontWeight.w500,
+                    color: active == unit
+                        ? AppColors.deepInk
+                        : AppColors.headerText,
                   ),
                 ),
               ),
@@ -1084,10 +1094,10 @@ class _UnderlinedField extends StatelessWidget {
           controller: controller,
           onChanged: onChanged,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          style: OnboardingType.sans(
-            24,
-            FontWeight.w500,
-            AppColors.headerText,
+          style: AppText.lexend(
+            size: 24,
+            weight: FontWeight.w500,
+            color: AppColors.headerText,
             height: 32 / 24,
           ),
           decoration: InputDecoration(
@@ -1101,10 +1111,10 @@ class _UnderlinedField extends StatelessWidget {
             fillColor: Colors.transparent,
             contentPadding: const EdgeInsets.only(bottom: 4),
             hintText: hint,
-            hintStyle: OnboardingType.sans(
-              16,
-              FontWeight.w400,
-              AppColors.headerText.withValues(alpha: 0.4),
+            hintStyle: AppText.lexend(
+              size: 16,
+              weight: FontWeight.w400,
+              color: AppColors.headerText.withValues(alpha: 0.4),
             ),
           ),
         ),

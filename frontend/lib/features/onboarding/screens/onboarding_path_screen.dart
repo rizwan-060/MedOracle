@@ -5,9 +5,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/routing/route_names.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_text.dart';
 import '../navigation/onboarding_navigation.dart';
 import '../widgets/onboarding_shell.dart';
-import '../widgets/onboarding_type.dart';
 
 /// Onboarding 6 — Your path from here.
 ///
@@ -305,20 +305,21 @@ class _PaperSheet extends StatelessWidget {
                       children: <Widget>[
                         Text(
                           title,
-                          style: OnboardingType.serif(
-                            16,
-                            FontWeight.w700,
-                            AppColors.onboardingPaperInk,
+                          style: AppText.newsreader(
+                            size: 16,
+                            weight: FontWeight.w700,
+                            color: AppColors.onboardingPaperInk,
                             height: 1.25,
-                          ).copyWith(letterSpacing: -0.01 * 16),
+                            spacing: -0.01 * 16,
+                          ),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           status,
-                          style: OnboardingType.sans(
-                            11,
-                            FontWeight.w600,
-                            AppColors.onboardingPaperStatus,
+                          style: AppText.lexend(
+                            size: 11,
+                            weight: FontWeight.w600,
+                            color: AppColors.onboardingPaperStatus,
                             spacing: 0.06 * 11,
                           ),
                         ),
