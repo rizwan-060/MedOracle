@@ -700,6 +700,10 @@ class AssessmentSessionController extends Notifier<AssessmentSessionState> {
         experienceYears: (doc['experience_years'] as num?)?.toInt() ?? 0,
         city: doc['city']?.toString(),
         area: doc['area']?.toString(),
+        rating: (doc['rating'] as num?)?.toDouble(),
+        reviewsCount: (doc['reviews_count'] as num?)?.toInt(),
+        acceptingPatients: doc['is_available'] as bool?,
+        phone: doc['phone']?.toString(),
       );
     }).toList();
   }

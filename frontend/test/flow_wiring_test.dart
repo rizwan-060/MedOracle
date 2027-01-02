@@ -115,10 +115,11 @@ void main() {
     await tapAndSettle(tester, find.text('Doctor to See'));
     await tapAndSettle(tester, find.text('Book a cardiology visit'));
     expect(find.byType(DoctorRecommendationScreen), findsOneWidget);
-    expect(find.text('CARE NEAR YOU'), findsOneWidget);
+    expect(find.text('Find a Specialist'), findsOneWidget);
+    expect(find.text('Dr. Sarah Khan, FCPS'), findsOneWidget);
 
-    // Back returns to RS1.
-    await tapAndSettle(tester, find.text('Back'));
+    // Header back button returns to RS1.
+    await tapAndSettle(tester, find.byIcon(Icons.chevron_left));
     expect(find.byType(AssessmentMainFindingScreen), findsOneWidget);
     expect(find.text('MAIN FINDING'), findsOneWidget);
     expect(router.routeInformationProvider.value.uri.path,
@@ -216,7 +217,10 @@ void main() {
     await setPhone(tester, phone);
     await tester.pumpWidget(withScope(const DoctorRecommendationScreen()));
     await tester.pumpAndSettle();
-    expect(find.text('Cardiologists near you'), findsOneWidget);
+    expect(find.text('Find a Specialist'), findsOneWidget);
+    expect(find.text('Top match'), findsOneWidget);
+    expect(find.text('Dr. Sarah Khan, FCPS'), findsOneWidget);
+    expect(find.text('Search Other Specialties'), findsOneWidget);
   });
 
   testWidgets('intake step screens render', (WidgetTester tester) async {

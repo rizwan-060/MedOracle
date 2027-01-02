@@ -157,6 +157,15 @@ abstract final class AppColors {
 
   //
   // ---------------------------------------------------------------------------
+  // Results RS3 Doctor Recommendation Tokens
+  // ---------------------------------------------------------------------------
+  //
+  static const Color rs3PageBg = Color(0xFFF6F4EB);
+  static const Color rs3StarGold = Color(0xFFD9A441);
+  static const Color rs3AcceptingBorder = Color(0xFFB7DACE);
+
+  //
+  // ---------------------------------------------------------------------------
   // Authentication (Login / Sign Up) Reference Tokens
   // ---------------------------------------------------------------------------
   //
