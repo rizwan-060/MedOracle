@@ -104,7 +104,7 @@ void main() {
     expect(router.routeInformationProvider.value.uri.path,
         RouteNames.resultsReports);
     expect(find.byType(AssessmentMainFindingScreen), findsOneWidget);
-    expect(find.text('Main finding'), findsOneWidget);
+    expect(find.text('MAIN FINDING'), findsOneWidget);
   });
 
   testWidgets('dashboard survives a small viewport', (WidgetTester tester) async {

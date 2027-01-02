@@ -205,7 +205,11 @@ GoRouter createAppRouter() {
                   context.push(RouteNames.resultsTrajectory),
               onReasoningAction: () =>
                   context.push(RouteNames.resultsReasoning),
-              onClose: () => context.go(RouteNames.dashboard),
+              onCareFinderAction: () =>
+                  context.push(RouteNames.resultsCareFinder),
+              onClose: () => context.canPop()
+                  ? context.pop()
+                  : context.go(RouteNames.step5Review),
             ),
       ),
       GoRoute(

@@ -360,13 +360,16 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Prediabetes Risk'), findsNWidgets(2));
+      expect(find.text('Prediabetes Risk'), findsOneWidget);
       expect(find.textContaining('Coronary Artery Disease'), findsNothing);
-      expect(find.text('Endocrinology'), findsOneWidget);
-      expect(find.text('Moderate Urgency'), findsOneWidget);
-      expect(find.textContaining('76.4% sure'), findsOneWidget);
+      expect(find.text('76.4%'), findsOneWidget);
       expect(find.text('Live consensus points to elevated glycemic risk.'),
           findsOneWidget);
+
+      await tester.tap(find.text('Doctor to See'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Endocrinology'), findsWidgets);
+      expect(find.text('Book endocrinology visit'), findsOneWidget);
 
       await tester.pumpWidget(
         UncontrolledProviderScope(
