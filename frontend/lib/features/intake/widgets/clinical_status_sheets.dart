@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../providers/clinical_status_provider.dart';
-import 'assessment_type.dart';
+import '../../../core/theme/app_text.dart';
 
 enum ClinicalStatusSheetKind { surgery, allergy, notes }
 
@@ -123,10 +123,10 @@ class _ClinicalStatusEditorSheetState
                   child: Text(
                     _title,
                     maxLines: 1,
-                    style: AssessmentType.sans(
-                      17,
-                      FontWeight.w700,
-                      AppColors.intakeInk,
+                    style: AppText.lexend(
+                      size: 17,
+                      weight: FontWeight.w700,
+                      color: AppColors.intakeInk,
                     ),
                   ),
                 ),
@@ -141,10 +141,10 @@ class _ClinicalStatusEditorSheetState
                     child: Text(
                       _subtitle,
                       maxLines: 1,
-                      style: AssessmentType.sans(
-                        13,
-                        FontWeight.w400,
-                        AppColors.textMuted,
+                      style: AppText.lexend(
+                        size: 13,
+                        weight: FontWeight.w400,
+                        color: AppColors.textMuted,
                       ),
                     ),
                   ),
@@ -158,10 +158,10 @@ class _ClinicalStatusEditorSheetState
                   maxLines: 6,
                   onChanged: ref.read(clinicalStatusProvider.notifier).setNotes,
                   decoration: _fieldDecoration(_hint),
-                  style: AssessmentType.sans(
-                    13.5,
-                    FontWeight.w400,
-                    AppColors.intakeInk,
+                  style: AppText.lexend(
+                    size: 13.5,
+                    weight: FontWeight.w400,
+                    color: AppColors.intakeInk,
                     height: 20 / 13.5,
                   ),
                 )
@@ -173,10 +173,10 @@ class _ClinicalStatusEditorSheetState
                     textInputAction: TextInputAction.done,
                     onSubmitted: (_) => _add(),
                     decoration: _fieldDecoration(_hint),
-                    style: AssessmentType.sans(
-                      13,
-                      FontWeight.w500,
-                      AppColors.intakeInk,
+                    style: AppText.lexend(
+                      size: 13,
+                      weight: FontWeight.w500,
+                      color: AppColors.intakeInk,
                     ),
                   ),
                 ),
@@ -266,10 +266,10 @@ class _ClinicalStatusEditorSheetState
       filled: true,
       fillColor: AppColors.cardSurface,
       hintText: hint,
-      hintStyle: AssessmentType.sans(
-        13,
-        FontWeight.w400,
-        AppColors.textMuted,
+      hintStyle: AppText.lexend(
+        size: 13,
+        weight: FontWeight.w400,
+        color: AppColors.textMuted,
       ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       enabledBorder: border,
@@ -299,10 +299,10 @@ class _Chip extends StatelessWidget {
         children: <Widget>[
           Text(
             label,
-            style: AssessmentType.sans(
-              12,
-              FontWeight.w600,
-              AppColors.intakeSlateDark,
+            style: AppText.lexend(
+              size: 12,
+              weight: FontWeight.w600,
+              color: AppColors.intakeSlateDark,
             ),
           ),
           const SizedBox(width: 4),
@@ -355,10 +355,10 @@ class _SheetButton extends StatelessWidget {
           ),
           child: Text(
             label,
-            style: AssessmentType.sans(
-              14,
-              FontWeight.w700,
-              textColor,
+            style: AppText.lexend(
+              size: 14,
+              weight: FontWeight.w700,
+              color: textColor,
             ),
           ),
         ),

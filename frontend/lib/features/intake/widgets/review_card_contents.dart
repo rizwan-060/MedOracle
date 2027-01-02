@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
-import 'assessment_type.dart';
+import '../../../core/theme/app_text.dart';
 import 'review_card_shell.dart';
 
 class ReviewSymptomsCardBody extends StatelessWidget {
@@ -57,10 +57,10 @@ class ReviewSymptomsCardBody extends StatelessWidget {
                     const SizedBox(height: 8),
                     Text(
                       '2 pins placed',
-                      style: AssessmentType.sans(
-                        13.5,
-                        FontWeight.w400,
-                        AppColors.headerText,
+                      style: AppText.lexend(
+                        size: 13.5,
+                        weight: FontWeight.w400,
+                        color: AppColors.headerText,
                       ),
                     ),
                   ],
@@ -88,18 +88,18 @@ class ReviewSymptomsCardBody extends StatelessWidget {
                 children: <Widget>[
                   Text(
                     'Moderate',
-                    style: AssessmentType.sans(
-                      15,
-                      FontWeight.w600,
-                      AppColors.reviewInk,
+                    style: AppText.lexend(
+                      size: 15,
+                      weight: FontWeight.w600,
+                      color: AppColors.reviewInk,
                     ),
                   ),
                   Text(
                     '6 / 10',
-                    style: AssessmentType.sans(
-                      15,
-                      FontWeight.w600,
-                      AppColors.reviewInk,
+                    style: AppText.lexend(
+                      size: 15,
+                      weight: FontWeight.w600,
+                      color: AppColors.reviewInk,
                     ),
                   ),
                 ],
@@ -121,19 +121,19 @@ class ReviewSymptomsCardBody extends StatelessWidget {
                 children: <Widget>[
                   Text(
                     'Duration',
-                    style: AssessmentType.sans(
-                      13.5,
-                      FontWeight.w400,
-                      AppColors.headerText,
+                    style: AppText.lexend(
+                      size: 13.5,
+                      weight: FontWeight.w400,
+                      color: AppColors.headerText,
                     ),
                   ),
                   const SizedBox(width: 6),
                   Text(
                     '3 days',
-                    style: AssessmentType.sans(
-                      15,
-                      FontWeight.w600,
-                      AppColors.reviewInk,
+                    style: AppText.lexend(
+                      size: 15,
+                      weight: FontWeight.w600,
+                      color: AppColors.reviewInk,
                     ),
                   ),
                 ],
@@ -224,10 +224,10 @@ class ReviewLabsCardBody extends StatelessWidget {
             children: <Widget>[
               Text(
                 'Blood pressure',
-                style: AssessmentType.sans(
-                  13.5,
-                  FontWeight.w400,
-                  AppColors.headerText,
+                style: AppText.lexend(
+                  size: 13.5,
+                  weight: FontWeight.w400,
+                  color: AppColors.headerText,
                 ),
               ),
               Row(
@@ -236,20 +236,20 @@ class ReviewLabsCardBody extends StatelessWidget {
                 children: <Widget>[
                   Text(
                     '120/80',
-                    style: AssessmentType.sans(
-                      26,
-                      FontWeight.w600,
-                      AppColors.reviewInk,
+                    style: AppText.lexend(
+                      size: 26,
+                      weight: FontWeight.w600,
+                      color: AppColors.reviewInk,
                       height: 32 / 26,
                     ),
                   ),
                   const SizedBox(width: 6),
                   Text(
                     'mmHg',
-                    style: AssessmentType.sans(
-                      12.5,
-                      FontWeight.w400,
-                      AppColors.headerText,
+                    style: AppText.lexend(
+                      size: 12.5,
+                      weight: FontWeight.w400,
+                      color: AppColors.headerText,
                     ),
                   ),
                 ],
@@ -332,10 +332,10 @@ class _BloodPanelRow extends StatelessWidget {
               alignment: Alignment.centerLeft,
               child: Text(
                 label,
-                style: AssessmentType.sans(
-                  13.5,
-                  FontWeight.w400,
-                  AppColors.headerText,
+                style: AppText.lexend(
+                  size: 13.5,
+                  weight: FontWeight.w400,
+                  color: AppColors.headerText,
                 ),
               ),
             ),
@@ -353,7 +353,7 @@ class _BloodPanelRow extends StatelessWidget {
               fit: BoxFit.scaleDown,
               child: Text(
                 badge,
-                style: AssessmentType.sans(11.5, FontWeight.w500, accent),
+                style: AppText.lexend(size: 11.5, weight: FontWeight.w500, color: accent),
               ),
             ),
           ),
@@ -369,19 +369,19 @@ class _BloodPanelRow extends StatelessWidget {
                 children: <Widget>[
                   Text(
                     value,
-                    style: AssessmentType.sans(
-                      15,
-                      FontWeight.w600,
-                      AppColors.reviewInk,
+                    style: AppText.lexend(
+                      size: 15,
+                      weight: FontWeight.w600,
+                      color: AppColors.reviewInk,
                     ),
                   ),
                   const SizedBox(width: 3),
                   Text(
                     unit,
-                    style: AssessmentType.sans(
-                      12.5,
-                      FontWeight.w400,
-                      AppColors.headerText,
+                    style: AppText.lexend(
+                      size: 12.5,
+                      weight: FontWeight.w400,
+                      color: AppColors.headerText,
                     ),
                   ),
                 ],
@@ -446,20 +446,20 @@ class ReviewLabRecordCardBody extends StatelessWidget {
                       alignment: Alignment.centerLeft,
                       child: Text(
                         'lab-report-12-oct.jpg',
-                        style: AssessmentType.sans(
-                          14.5,
-                          FontWeight.w600,
-                          AppColors.reviewInk,
+                        style: AppText.lexend(
+                          size: 14.5,
+                          weight: FontWeight.w600,
+                          color: AppColors.reviewInk,
                         ),
                       ),
                     ),
                     const SizedBox(height: 6),
                     Text(
                       '1.2 MB photo of report',
-                      style: AssessmentType.sans(
-                        12.5,
-                        FontWeight.w400,
-                        AppColors.headerText,
+                      style: AppText.lexend(
+                        size: 12.5,
+                        weight: FontWeight.w400,
+                        color: AppColors.headerText,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -477,10 +477,10 @@ class ReviewLabRecordCardBody extends StatelessWidget {
                         fit: BoxFit.scaleDown,
                         child: Text(
                           'Uploaded',
-                          style: AssessmentType.sans(
-                            12,
-                            FontWeight.w500,
-                            AppColors.headerText,
+                          style: AppText.lexend(
+                            size: 12,
+                            weight: FontWeight.w500,
+                            color: AppColors.headerText,
                           ),
                         ),
                       ),
@@ -515,10 +515,10 @@ class _FastingRow extends StatelessWidget {
           Expanded(
             child: Text(
               'Fasting when tested',
-              style: AssessmentType.sans(
-                13.5,
-                FontWeight.w400,
-                AppColors.headerText,
+              style: AppText.lexend(
+                size: 13.5,
+                weight: FontWeight.w400,
+                color: AppColors.headerText,
               ),
             ),
           ),
@@ -545,10 +545,10 @@ class _FastingRow extends StatelessWidget {
           const SizedBox(width: 6),
           Text(
             'Yes',
-            style: AssessmentType.sans(
-              13.5,
-              FontWeight.w500,
-              AppColors.headerText,
+            style: AppText.lexend(
+              size: 13.5,
+              weight: FontWeight.w500,
+              color: AppColors.headerText,
             ),
           ),
         ],

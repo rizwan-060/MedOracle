@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
-import 'assessment_type.dart';
+import '../../../core/theme/app_text.dart';
 
 /// Front body outline with tappable location pills for AS3.
 class SymptomBodyMap extends StatelessWidget {
@@ -132,10 +132,10 @@ class _PinPill extends StatelessWidget {
                 Text(
                   label,
                   maxLines: 1,
-                  style: AssessmentType.sans(
-                    12.5,
-                    FontWeight.w500,
-                    selected ? AppColors.cardSurface : AppColors.headerText,
+                  style: AppText.lexend(
+                    size: 12.5,
+                    weight: FontWeight.w500,
+                    color: selected ? AppColors.cardSurface : AppColors.headerText,
                   ),
                 ),
               ],

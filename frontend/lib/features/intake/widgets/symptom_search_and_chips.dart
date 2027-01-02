@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
-import 'assessment_type.dart';
+import '../../../core/theme/app_text.dart';
 
 class SymptomSearchAndChips extends StatelessWidget {
   const SymptomSearchAndChips({
@@ -56,10 +56,10 @@ class SymptomSearchAndChips extends StatelessWidget {
                     textInputAction: TextInputAction.done,
                     decoration: InputDecoration(
                       hintText: 'Search symptoms...',
-                      hintStyle: AssessmentType.sans(
-                        13,
-                        FontWeight.w400,
-                        AppColors.intakeSlateDark.withValues(alpha: 0.55),
+                      hintStyle: AppText.lexend(
+                        size: 13,
+                        weight: FontWeight.w400,
+                        color: AppColors.intakeSlateDark.withValues(alpha: 0.55),
                       ),
                       filled: false,
                       isDense: true,
@@ -71,10 +71,10 @@ class SymptomSearchAndChips extends StatelessWidget {
                       errorBorder: InputBorder.none,
                       focusedErrorBorder: InputBorder.none,
                     ),
-                    style: AssessmentType.sans(
-                      13,
-                      FontWeight.w400,
-                      AppColors.intakeSlateDarkest,
+                    style: AppText.lexend(
+                      size: 13,
+                      weight: FontWeight.w400,
+                      color: AppColors.intakeSlateDarkest,
                     ),
                   ),
                 ),
@@ -117,10 +117,10 @@ class SymptomSearchAndChips extends StatelessWidget {
                         padding: const EdgeInsets.only(left: 12),
                         child: Text(
                           suggestion,
-                          style: AssessmentType.sans(
-                            13,
-                            FontWeight.w400,
-                            AppColors.intakeSlateDark,
+                          style: AppText.lexend(
+                            size: 13,
+                            weight: FontWeight.w400,
+                            color: AppColors.intakeSlateDark,
                             height: 18 / 13,
                           ),
                         ),
@@ -140,10 +140,10 @@ class SymptomSearchAndChips extends StatelessWidget {
             child: Text(
               'Type a symptom, then tap + to add it.',
               maxLines: 1,
-              style: AssessmentType.sans(
-                13,
-                FontWeight.w400,
-                AppColors.intakeSlateDark,
+              style: AppText.lexend(
+                size: 13,
+                weight: FontWeight.w400,
+                color: AppColors.intakeSlateDark,
                 height: 18 / 13,
               ),
             ),
@@ -190,10 +190,10 @@ class _SymptomChip extends StatelessWidget {
           Text(
             label,
             maxLines: 1,
-            style: AssessmentType.sans(
-              14,
-              FontWeight.w500,
-              AppColors.intakeSlateDarkest,
+            style: AppText.lexend(
+              size: 14,
+              weight: FontWeight.w500,
+              color: AppColors.intakeSlateDarkest,
             ),
           ),
           const SizedBox(width: 8),

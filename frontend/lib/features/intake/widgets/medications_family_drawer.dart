@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../providers/as2b_meds_family_provider.dart';
-import 'assessment_type.dart';
+import '../../../core/theme/app_text.dart';
 
 /// Bottom drawer for adding medication and family history records.
 class MedicationsFamilyDrawer extends ConsumerStatefulWidget {
@@ -131,10 +131,10 @@ class _MedicationsFamilyDrawerState
                       const SizedBox(width: 8),
                       Text(
                         'Add to your history',
-                        style: AssessmentType.sans(
-                          15,
-                          FontWeight.w800,
-                          AppColors.cardSurface,
+                        style: AppText.lexend(
+                          size: 15,
+                          weight: FontWeight.w800,
+                          color: AppColors.cardSurface,
                         ),
                       ),
                     ],
@@ -229,10 +229,10 @@ class _MedicationsFamilyDrawerState
                         ),
                         child: Text(
                           'Save Record',
-                          style: AssessmentType.sans(
-                            16,
-                            FontWeight.w700,
-                            AppColors.cardSurface,
+                          style: AppText.lexend(
+                            size: 16,
+                            weight: FontWeight.w700,
+                            color: AppColors.cardSurface,
                           ),
                         ),
                       ),
@@ -319,10 +319,10 @@ class _Tab extends StatelessWidget {
           ),
           child: Text(
             label,
-            style: AssessmentType.sans(
-              13,
-              active ? FontWeight.w800 : FontWeight.w700,
-              active ? AppColors.intakeInk : AppColors.cardSurface,
+            style: AppText.lexend(
+              size: 13,
+              weight: active ? FontWeight.w800 : FontWeight.w700,
+              color: active ? AppColors.intakeInk : AppColors.cardSurface,
             ),
           ),
         ),
@@ -346,10 +346,10 @@ class _FieldLabel extends StatelessWidget {
         child: Text(
           label,
           maxLines: 1,
-          style: AssessmentType.sans(
-            12,
-            FontWeight.w700,
-            AppColors.cardSurface,
+          style: AppText.lexend(
+            size: 12,
+            weight: FontWeight.w700,
+            color: AppColors.cardSurface,
           ),
         ),
       ),
@@ -389,19 +389,19 @@ class _TextField extends StatelessWidget {
         onChanged: onChanged,
         decoration: InputDecoration(
           hintText: hint,
-          hintStyle: AssessmentType.sans(
-            13,
-            FontWeight.w400,
-            AppColors.textMuted,
+          hintStyle: AppText.lexend(
+            size: 13,
+            weight: FontWeight.w400,
+            color: AppColors.textMuted,
           ),
           border: border,
           enabledBorder: border,
           focusedBorder: border,
         ),
-        style: AssessmentType.sans(
-          14,
-          FontWeight.w600,
-          AppColors.intakeInk,
+        style: AppText.lexend(
+          size: 14,
+          weight: FontWeight.w600,
+          color: AppColors.intakeInk,
         ),
       ),
     );
@@ -443,19 +443,19 @@ class _SelectField<T> extends StatelessWidget {
                   value: item,
                   child: Text(
                     '$item',
-                    style: AssessmentType.sans(
-                      14,
-                      FontWeight.w600,
-                      AppColors.intakeInk,
+                    style: AppText.lexend(
+                      size: 14,
+                      weight: FontWeight.w600,
+                      color: AppColors.intakeInk,
                     ),
                   ),
                 ),
               )
               .toList(),
-          style: AssessmentType.sans(
-            14,
-            FontWeight.w600,
-            AppColors.intakeInk,
+          style: AppText.lexend(
+            size: 14,
+            weight: FontWeight.w600,
+            color: AppColors.intakeInk,
           ),
         ),
       ),
@@ -500,10 +500,10 @@ class _StepperField extends StatelessWidget {
             child: Text(
               value,
               textAlign: TextAlign.center,
-              style: AssessmentType.sans(
-                14,
-                FontWeight.w700,
-                AppColors.intakeInk,
+              style: AppText.lexend(
+                size: 14,
+                weight: FontWeight.w700,
+                color: AppColors.intakeInk,
               ),
             ),
           ),

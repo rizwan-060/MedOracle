@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
-import 'assessment_type.dart';
+import '../../../core/theme/app_text.dart';
 
 /// Collapsed stacked pile and expanded rows shared by AS2B sections.
 class MedicationsFamilySection extends StatelessWidget {
@@ -35,10 +35,10 @@ class MedicationsFamilySection extends StatelessWidget {
             child: Text(
               title,
               maxLines: 1,
-              style: AssessmentType.jakarta(
-                17,
-                FontWeight.w800,
-                AppColors.intakeInk,
+              style: AppText.jakarta(
+                size: 17,
+                weight: FontWeight.w800,
+                color: AppColors.intakeInk,
                 height: 22 / 17,
               ),
             ),
@@ -157,18 +157,18 @@ class _CardPile extends StatelessWidget {
                     children: <TextSpan>[
                       TextSpan(
                         text: name,
-                        style: AssessmentType.jakarta(
-                          16,
-                          FontWeight.w800,
-                          AppColors.intakeCardInk,
+                        style: AppText.jakarta(
+                          size: 16,
+                          weight: FontWeight.w800,
+                          color: AppColors.intakeCardInk,
                         ),
                       ),
                       TextSpan(
                         text: detail.isEmpty ? '' : ' $detail',
-                        style: AssessmentType.jakarta(
-                          16,
-                          FontWeight.w500,
-                          AppColors.intakeCardInk,
+                        style: AppText.jakarta(
+                          size: 16,
+                          weight: FontWeight.w500,
+                          color: AppColors.intakeCardInk,
                         ),
                       ),
                     ],
@@ -217,18 +217,18 @@ class _ExpandPill extends StatelessWidget {
               children: <Widget>[
                 Text(
                   label,
-                  style: AssessmentType.sans(
-                    13,
-                    FontWeight.w800,
-                    AppColors.intakeButtonInk,
+                  style: AppText.lexend(
+                    size: 13,
+                    weight: FontWeight.w800,
+                    color: AppColors.intakeButtonInk,
                   ),
                 ),
                 Text(
                   ' Tap to expand',
-                  style: AssessmentType.sans(
-                    11,
-                    FontWeight.w700,
-                    AppColors.intakeButtonInk,
+                  style: AppText.lexend(
+                    size: 11,
+                    weight: FontWeight.w700,
+                    color: AppColors.intakeButtonInk,
                   ),
                 ),
                 const SizedBox(width: 4),
@@ -270,10 +270,10 @@ class _RecordRow extends StatelessWidget {
               child: Text(
                 label,
                 maxLines: 1,
-                style: AssessmentType.jakarta(
-                  14,
-                  FontWeight.w700,
-                  AppColors.intakeInk,
+                style: AppText.jakarta(
+                  size: 14,
+                  weight: FontWeight.w700,
+                  color: AppColors.intakeInk,
                 ),
               ),
             ),
@@ -319,10 +319,10 @@ class _ShowLess extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           child: Text(
             'Show less',
-            style: AssessmentType.sans(
-              13,
-              FontWeight.w800,
-              AppColors.intakeButtonInk,
+            style: AppText.lexend(
+              size: 13,
+              weight: FontWeight.w800,
+              color: AppColors.intakeButtonInk,
             ),
           ),
         ),

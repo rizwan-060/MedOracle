@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../providers/as4_labs_vitals_provider.dart';
-import 'assessment_type.dart';
+import '../../../core/theme/app_text.dart';
 
 class LabsAccordionCard extends StatelessWidget {
   const LabsAccordionCard({
@@ -66,10 +66,10 @@ class LabsAccordionCard extends StatelessWidget {
                           child: Text(
                             title,
                             maxLines: 1,
-                            style: AssessmentType.serif(
-                              21,
-                              FontWeight.w600,
-                              AppColors.intakeInk,
+                            style: AppText.newsreader(
+                              size: 21,
+                              weight: FontWeight.w600,
+                              color: AppColors.intakeInk,
                               height: 24 / 21,
                             ),
                           ),
@@ -83,10 +83,10 @@ class LabsAccordionCard extends StatelessWidget {
                           child: Text(
                             status,
                             maxLines: 1,
-                            style: AssessmentType.sans(
-                              12.5,
-                              FontWeight.w400,
-                              AppColors.intakeSlateDark,
+                            style: AppText.lexend(
+                              size: 12.5,
+                              weight: FontWeight.w400,
+                              color: AppColors.intakeSlateDark,
                               height: 18.75 / 12.5,
                             ),
                           ),
@@ -149,10 +149,10 @@ class _TogglePill extends StatelessWidget {
               const SizedBox(width: 3),
               Text(
                 open ? 'Close' : 'Open',
-                style: AssessmentType.sans(
-                  13,
-                  FontWeight.w500,
-                  AppColors.intakeSlateDarkest,
+                style: AppText.lexend(
+                  size: 13,
+                  weight: FontWeight.w500,
+                  color: AppColors.intakeSlateDarkest,
                 ),
               ),
             ],
@@ -220,10 +220,10 @@ class _VitalStepper extends StatelessWidget {
           height: 20,
           child: Text(
             label,
-            style: AssessmentType.sans(
-              14,
-              FontWeight.w500,
-              AppColors.intakeSlateDarkest,
+            style: AppText.lexend(
+              size: 14,
+              weight: FontWeight.w500,
+              color: AppColors.intakeSlateDarkest,
             ),
           ),
         ),
@@ -245,20 +245,20 @@ class _VitalStepper extends StatelessWidget {
                 children: <Widget>[
                   Text(
                     '$value',
-                    style: AssessmentType.sans(
-                      32,
-                      FontWeight.w600,
-                      AppColors.intakeSlateDarkest,
+                    style: AppText.lexend(
+                      size: 32,
+                      weight: FontWeight.w600,
+                      color: AppColors.intakeSlateDarkest,
                       height: 32 / 32,
                     ),
                   ),
                   const SizedBox(width: 6),
                   Text(
                     'mmHg',
-                    style: AssessmentType.sans(
-                      13,
-                      FontWeight.w500,
-                      AppColors.intakeSlateDark,
+                    style: AppText.lexend(
+                      size: 13,
+                      weight: FontWeight.w500,
+                      color: AppColors.intakeSlateDark,
                     ),
                   ),
                 ],
@@ -362,10 +362,10 @@ class _BloodFieldRow extends StatelessWidget {
             height: 20,
             child: Text(
               field.label,
-              style: AssessmentType.sans(
-                14,
-                FontWeight.w500,
-                AppColors.intakeSlateDarkest,
+              style: AppText.lexend(
+                size: 14,
+                weight: FontWeight.w500,
+                color: AppColors.intakeSlateDarkest,
               ),
             ),
           ),
@@ -378,17 +378,17 @@ class _BloodFieldRow extends StatelessWidget {
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: InputDecoration(
                 hintText: 'Tap to enter',
-                hintStyle: AssessmentType.sans(
-                  13,
-                  FontWeight.w400,
-                  AppColors.intakeSlateDark,
+                hintStyle: AppText.lexend(
+                  size: 13,
+                  weight: FontWeight.w400,
+                  color: AppColors.intakeSlateDark,
                 ),
                 suffix: Text(
                   field.unit,
-                  style: AssessmentType.sans(
-                    13,
-                    FontWeight.w500,
-                    AppColors.intakeSlateDark,
+                  style: AppText.lexend(
+                    size: 13,
+                    weight: FontWeight.w500,
+                    color: AppColors.intakeSlateDark,
                   ),
                 ),
                 border: _underline,
@@ -397,10 +397,10 @@ class _BloodFieldRow extends StatelessWidget {
                 contentPadding: EdgeInsets.zero,
                 isDense: true,
               ),
-              style: AssessmentType.sans(
-                14,
-                FontWeight.w500,
-                AppColors.intakeSlateDarkest,
+              style: AppText.lexend(
+                size: 14,
+                weight: FontWeight.w500,
+                color: AppColors.intakeSlateDarkest,
               ),
             ),
           ),
@@ -409,10 +409,10 @@ class _BloodFieldRow extends StatelessWidget {
             height: 18,
             child: Text(
               field.reference,
-              style: AssessmentType.sans(
-                12,
-                FontWeight.w400,
-                AppColors.intakeSlateDark,
+              style: AppText.lexend(
+                size: 12,
+                weight: FontWeight.w400,
+                color: AppColors.intakeSlateDark,
                 height: 18 / 12,
               ),
             ),
@@ -476,10 +476,10 @@ class LabDetailsContent extends StatelessWidget {
                   Expanded(
                     child: Text(
                       testDate.isEmpty ? 'Tap to select date' : testDate,
-                      style: AssessmentType.sans(
-                        14,
-                        FontWeight.w500,
-                        testDate.isEmpty
+                      style: AppText.lexend(
+                        size: 14,
+                        weight: FontWeight.w500,
+                        color: testDate.isEmpty
                             ? AppColors.intakeSlateDark
                             : AppColors.intakeSlateDarkest,
                       ),
@@ -503,10 +503,10 @@ class LabDetailsContent extends StatelessWidget {
             onChanged: onClinicChanged,
             decoration: InputDecoration(
               hintText: 'Tap to enter',
-              hintStyle: AssessmentType.sans(
-                13,
-                FontWeight.w400,
-                AppColors.intakeSlateDark,
+              hintStyle: AppText.lexend(
+                size: 13,
+                weight: FontWeight.w400,
+                color: AppColors.intakeSlateDark,
               ),
               border: _underline,
               enabledBorder: _underline,
@@ -514,10 +514,10 @@ class LabDetailsContent extends StatelessWidget {
               contentPadding: EdgeInsets.zero,
               isDense: true,
             ),
-            style: AssessmentType.sans(
-              14,
-              FontWeight.w500,
-              AppColors.intakeSlateDarkest,
+            style: AppText.lexend(
+              size: 14,
+              weight: FontWeight.w500,
+              color: AppColors.intakeSlateDarkest,
             ),
           ),
         ),
@@ -547,10 +547,10 @@ class LabDetailsContent extends StatelessWidget {
                     const SizedBox(width: 6),
                     Text(
                       'Upload report',
-                      style: AssessmentType.sans(
-                        13,
-                        FontWeight.w500,
-                        AppColors.intakeSlateDarkest,
+                      style: AppText.lexend(
+                        size: 13,
+                        weight: FontWeight.w500,
+                        color: AppColors.intakeSlateDarkest,
                       ),
                     ),
                   ],
@@ -576,10 +576,10 @@ class LabDetailsContent extends StatelessWidget {
                     uploadedFileName,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AssessmentType.sans(
-                      13,
-                      FontWeight.w500,
-                      AppColors.intakeSlateDarkest,
+                    style: AppText.lexend(
+                      size: 13,
+                      weight: FontWeight.w500,
+                      color: AppColors.intakeSlateDarkest,
                     ),
                   ),
                 ),
@@ -589,10 +589,10 @@ class LabDetailsContent extends StatelessWidget {
                   onTap: onRemove,
                   child: Text(
                     'Remove',
-                    style: AssessmentType.sans(
-                      13,
-                      FontWeight.w600,
-                      AppColors.intakeSlateDarkest,
+                    style: AppText.lexend(
+                      size: 13,
+                      weight: FontWeight.w600,
+                      color: AppColors.intakeSlateDarkest,
                     ),
                   ),
                 ),

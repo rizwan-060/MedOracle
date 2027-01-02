@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
-import 'assessment_type.dart';
+import '../../../core/theme/app_text.dart';
 
 void _noopRemove(String _) {}
 
@@ -106,10 +106,10 @@ class ClinicalStatusSearchCard extends StatelessWidget {
                 child: Text(
                   'Current Health Conditions',
                   maxLines: 1,
-                  style: AssessmentType.jakarta(
-                    17,
-                    FontWeight.w800,
-                    AppColors.intakeInk,
+                  style: AppText.jakarta(
+                    size: 17,
+                    weight: FontWeight.w800,
+                    color: AppColors.intakeInk,
                     height: 25.5 / 17,
                   ),
                 ),
@@ -124,10 +124,10 @@ class ClinicalStatusSearchCard extends StatelessWidget {
                 child: Text(
                   'Add any health issues you are currently dealing with.',
                   maxLines: 1,
-                  style: AssessmentType.jakarta(
-                    13,
-                    FontWeight.w400,
-                    AppColors.textMuted,
+                  style: AppText.jakarta(
+                    size: 13,
+                    weight: FontWeight.w400,
+                    color: AppColors.textMuted,
                     height: 20 / 13,
                   ),
                 ),
@@ -256,10 +256,10 @@ class _SearchField extends StatelessWidget {
           filled: true,
           fillColor: AppColors.cardSurface,
           hintText: 'Search or add conditions...',
-          hintStyle: AssessmentType.sans(
-            13,
-            FontWeight.w400,
-            AppColors.textMuted,
+          hintStyle: AppText.lexend(
+            size: 13,
+            weight: FontWeight.w400,
+            color: AppColors.textMuted,
           ),
           prefixIcon: const Icon(
             Icons.search,
@@ -282,10 +282,10 @@ class _SearchField extends StatelessWidget {
           focusedBorder: border,
           border: border,
         ),
-        style: AssessmentType.sans(
-          13,
-          FontWeight.w500,
-          AppColors.intakeInk,
+        style: AppText.lexend(
+          size: 13,
+          weight: FontWeight.w500,
+          color: AppColors.intakeInk,
         ),
       ),
     );
@@ -366,10 +366,10 @@ class _FanCard extends StatelessWidget {
               textAlign: TextAlign.center,
               maxLines: 4,
               overflow: TextOverflow.ellipsis,
-              style: AssessmentType.jakarta(
-                11.5,
-                FontWeight.w800,
-                AppColors.intakeInk,
+              style: AppText.jakarta(
+                size: 11.5,
+                weight: FontWeight.w800,
+                color: AppColors.intakeInk,
                 height: 1.2,
               ),
             ),
@@ -503,10 +503,10 @@ class _SuggestionRow extends StatelessWidget {
           alignment: Alignment.centerLeft,
           child: Text(
             name,
-            style: AssessmentType.sans(
-              14,
-              FontWeight.w500,
-              AppColors.intakeSlateDark,
+            style: AppText.lexend(
+              size: 14,
+              weight: FontWeight.w500,
+              color: AppColors.intakeSlateDark,
             ),
           ),
         ),
@@ -541,10 +541,10 @@ class _ManualAddRow extends StatelessWidget {
               Expanded(
                 child: Text(
                   'Add "$label"',
-                  style: AssessmentType.sans(
-                    13.5,
-                    FontWeight.w700,
-                    AppColors.intakeSlateDark,
+                  style: AppText.lexend(
+                    size: 13.5,
+                    weight: FontWeight.w700,
+                    color: AppColors.intakeSlateDark,
                   ),
                 ),
               ),
@@ -569,10 +569,10 @@ class _InfoRow extends StatelessWidget {
       alignment: Alignment.centerLeft,
       child: Text(
         label,
-        style: AssessmentType.sans(
-          13,
-          FontWeight.w400,
-          AppColors.textMuted,
+        style: AppText.lexend(
+          size: 13,
+          weight: FontWeight.w400,
+          color: AppColors.textMuted,
         ),
       ),
     );
@@ -618,10 +618,10 @@ class _ActionPill extends StatelessWidget {
             child: Text(
               label,
               textAlign: TextAlign.center,
-              style: AssessmentType.sans(
-                13,
-                FontWeight.w700,
-                textColor,
+              style: AppText.lexend(
+                size: 13,
+                weight: FontWeight.w700,
+                color: textColor,
               ),
             ),
           ),
