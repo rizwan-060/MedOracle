@@ -60,7 +60,8 @@ abstract final class AppText {
     double? height,
     double? spacing,
   }) =>
-      GoogleFonts.plusJakartaSans(
+      TextStyle(
+        fontFamily: 'Plus Jakarta Sans',
         fontSize: size,
         fontWeight: weight,
         color: color,
