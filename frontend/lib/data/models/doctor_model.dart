@@ -12,6 +12,10 @@ class Doctor {
     this.experienceYears = 0,
     this.city,
     this.area,
+    this.rating,
+    this.reviewsCount,
+    this.acceptingPatients,
+    this.phone,
   });
 
   /// Full name of the specialist.
@@ -37,6 +41,33 @@ class Doctor {
 
   /// Neighborhood or area within the city.
   final String? area;
+
+  /// Average review rating (0-5), when supplied.
+  final double? rating;
+
+  /// Review count, when supplied.
+  final int? reviewsCount;
+
+  /// Whether the clinic is accepting new patients immediately.
+  final bool? acceptingPatients;
+
+  /// Clinic phone number, when supplied.
+  final String? phone;
+
+  /// Two-letter initials for the avatar badge (ignoring honorifics).
+  String get initials {
+    final List<String> parts = name
+        .split(',')[0]
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty && p.toLowerCase() != 'dr.' && p.toLowerCase() != 'dr')
+        .toList();
+    if (parts.isEmpty) return 'MD';
+    if (parts.length == 1) {
+      return parts.first.substring(0, parts.first.length.clamp(0, 2)).toUpperCase();
+    }
+    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
+  }
 
   /// Distance or area formatted for display.
   String get distanceLabel {
