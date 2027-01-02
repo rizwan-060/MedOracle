@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
-import '../../../core/theme/app_text_styles.dart';
+import '../../../core/theme/app_text.dart';
 
 /// Single-container pill input from the authentication references.
 ///
@@ -65,20 +65,33 @@ class AuthPillTextField extends StatelessWidget {
         validator: validator,
         autovalidateMode: AutovalidateMode.onUserInteraction,
         textAlignVertical: TextAlignVertical.center,
-        style: AppTextStyles.authFieldValue(),
-        cursorColor: AppColors.headerText,
+        style: AppText.lexend(
+          size: 15,
+          color: AppColors.ink,
+          height: 20 / 15,
+        ),
+        cursorColor: AppColors.slate,
         decoration: InputDecoration(
           filled: true,
-          fillColor: AppColors.authInputSurface,
+          fillColor: AppColors.white,
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 16,
             vertical: 17,
           ),
           constraints: const BoxConstraints(minHeight: 56),
           hintText: hintText,
-          hintStyle: AppTextStyles.authFieldHint(),
-          errorStyle: AppTextStyles.authError(),
-          prefixIcon: Icon(icon, size: 20, color: AppColors.headerText),
+          hintStyle: AppText.lexend(
+            size: 15,
+            color: AppColors.authSlateHint,
+            height: 20 / 15,
+          ),
+          errorStyle: AppText.lexend(
+            size: 11.5,
+            weight: FontWeight.w500,
+            color: AppColors.terracotta,
+            height: 14 / 11.5,
+          ),
+          prefixIcon: Icon(icon, size: 20, color: AppColors.slate),
           prefixIconConstraints: const BoxConstraints(
             minWidth: 48,
             minHeight: 48,
@@ -89,7 +102,7 @@ class AuthPillTextField extends StatelessWidget {
                   onPressed: onToggleVisibility,
                   tooltip: obscureText ? 'Show password' : 'Hide password',
                   iconSize: 20,
-                  color: AppColors.headerText,
+                  color: AppColors.slate,
                   icon: Icon(
                     obscureText
                         ? Icons.visibility_off_outlined
@@ -102,9 +115,9 @@ class AuthPillTextField extends StatelessWidget {
           ),
           border: _border(AppColors.authSlateRing),
           enabledBorder: _border(AppColors.authSlateRing),
-          focusedBorder: _border(AppColors.headerText, width: 2),
-          errorBorder: _border(AppColors.primaryAccent),
-          focusedErrorBorder: _border(AppColors.primaryAccent, width: 2),
+          focusedBorder: _border(AppColors.slate, width: 2),
+          errorBorder: _border(AppColors.terracotta),
+          focusedErrorBorder: _border(AppColors.terracotta, width: 2),
         ),
       ),
     );

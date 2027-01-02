@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
-import '../../../core/theme/app_text_styles.dart';
+import '../../../core/theme/app_text.dart';
 import '../../../core/widgets/brand_logo.dart';
 
 /// Slate hero header from the authentication references.
@@ -28,22 +28,22 @@ class AuthHeroHeader extends StatelessWidget {
 
     return Container(
       decoration: const BoxDecoration(
-        color: AppColors.headerText,
+        color: AppColors.slate,
         borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
       ),
       padding: EdgeInsets.fromLTRB(20, topInset + 16, 20, 80),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          const Center(
+          Center(
             child: BrandLogo(
               shieldWidth: 20,
               shieldHeight: 20,
-              textStyle: TextStyle(
-                fontFamily: AppTextStyles.fontFamily,
-                fontSize: 16,
+              textStyle: AppText.lexend(
+                size: 16,
                 height: 20 / 16,
-                fontWeight: FontWeight.w600,
+                weight: FontWeight.w600,
+                color: AppColors.white,
               ),
             ),
           ),
@@ -59,14 +59,25 @@ class AuthHeroHeader extends StatelessWidget {
                       title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.authHero(),
+                      style: AppText.newsreader(
+                        size: 44,
+                        weight: FontWeight.w700,
+                        color: AppColors.white,
+                        height: 48 / 44,
+                        spacing: -0.5,
+                      ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       subtitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.authHeroSubtitle(),
+                      style: AppText.lexend(
+                        size: 20,
+                        weight: FontWeight.w300,
+                        color: AppColors.authOnSlateMuted,
+                        height: 1.2,
+                      ),
                     ),
                   ],
                 ),
@@ -117,7 +128,15 @@ class _BackToLoginPill extends StatelessWidget {
                   color: AppColors.authOnSlate,
                 ),
                 const SizedBox(width: 4),
-                Text(label, style: AppTextStyles.authBackPill()),
+                Text(
+                  label,
+                  style: AppText.lexend(
+                    size: 12,
+                    weight: FontWeight.w500,
+                    color: AppColors.white,
+                    height: 16 / 12,
+                  ),
+                ),
               ],
             ),
           ),
