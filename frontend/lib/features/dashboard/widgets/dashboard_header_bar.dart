@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
-import '../../../core/theme/app_text_styles.dart';
+import '../../../core/theme/app_text.dart';
 import 'dashboard_icons.dart';
 
 /// Header bar of the dashboard.
@@ -44,10 +44,10 @@ class DashboardHeaderBar extends StatelessWidget {
                       greeting,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.instrumentSerif(
-                        fontSize: 28.0,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.headerText,
+                      style: AppText.newsreader(
+                        size: 28.0,
+                        weight: FontWeight.w700,
+                        color: AppColors.slate,
                       ),
                     ),
                   ),

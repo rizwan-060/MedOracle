@@ -40,8 +40,17 @@ void main() {
       'assets/fonts/InstrumentSerif-Regular.ttf': <Map<Object?, Object?>>[
         <Object?, Object?>{'asset': 'assets/fonts/InstrumentSerif-Regular.ttf'},
       ],
+      'assets/fonts/Newsreader-Bold.ttf': <Map<Object?, Object?>>[
+        <Object?, Object?>{'asset': 'assets/fonts/Newsreader-Bold.ttf'},
+      ],
       'assets/fonts/Lexend-Regular.ttf': <Map<Object?, Object?>>[
         <Object?, Object?>{'asset': 'assets/fonts/Lexend-Regular.ttf'},
+      ],
+      'assets/fonts/Lexend-Bold.ttf': <Map<Object?, Object?>>[
+        <Object?, Object?>{'asset': 'assets/fonts/Lexend-Bold.ttf'},
+      ],
+      'assets/fonts/Lexend-ExtraBold.ttf': <Map<Object?, Object?>>[
+        <Object?, Object?>{'asset': 'assets/fonts/Lexend-ExtraBold.ttf'},
       ],
     };
     final ByteData? encodedManifest =
@@ -62,8 +71,8 @@ void main() {
         if (key == 'AssetManifest.bin') {
           return encodedManifest;
         }
-        if (key == 'assets/fonts/InstrumentSerif-Regular.ttf' ||
-            key == 'assets/fonts/Lexend-Regular.ttf') {
+        if (key.startsWith('assets/fonts/') && key.endsWith('.ttf') &&
+            key != 'assets/fonts/PlusJakartaSans.ttf') {
           return ByteData.sublistView(fallbackFontBytes);
         }
         final File assetFile = File(key);
