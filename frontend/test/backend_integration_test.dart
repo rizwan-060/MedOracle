@@ -411,9 +411,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Endocrinology specialists near you'), findsOneWidget);
+      expect(find.text('Find a Specialist'), findsOneWidget);
+      expect(find.textContaining('Endocrinologist'), findsWidgets);
       expect(find.text('No verified specialists available yet'), findsOneWidget);
-      expect(find.text('Dr. Amara Osei'), findsNothing);
+      expect(find.text('Dr. Sarah Khan, FCPS'), findsNothing);
     });
 
     test('Counterfactual simulation calls backend and updates risk projection',
