@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
-import 'assessment_type.dart';
+import '../../../core/theme/app_text.dart';
 
 /// Shared 350 x 500 shell for the four AS5 review cards.
 class ReviewCardShell extends StatelessWidget {
@@ -64,10 +64,10 @@ class ReviewCardShell extends StatelessWidget {
                           child: Text(
                             title,
                             maxLines: 1,
-                            style: AssessmentType.serif(
-                              22,
-                              FontWeight.w600,
-                              AppColors.reviewInk,
+                            style: AppText.newsreader(
+                              size: 22,
+                              weight: FontWeight.w600,
+                              color: AppColors.reviewInk,
                               height: 28 / 22,
                             ),
                           ),
@@ -81,10 +81,10 @@ class ReviewCardShell extends StatelessWidget {
                           child: Text(
                             subtitle,
                             maxLines: 1,
-                            style: AssessmentType.sans(
-                              12.5,
-                              FontWeight.w400,
-                              AppColors.headerText,
+                            style: AppText.lexend(
+                              size: 12.5,
+                              weight: FontWeight.w400,
+                              color: AppColors.headerText,
                               height: 18.75 / 12.5,
                             ),
                           ),
@@ -124,10 +124,10 @@ class ReviewCardShell extends StatelessWidget {
               child: Text(
                 tabLabel,
                 maxLines: 1,
-                style: AssessmentType.sans(
-                  11.5,
-                  FontWeight.w500,
-                  AppColors.headerText,
+                style: AppText.lexend(
+                  size: 11.5,
+                  weight: FontWeight.w500,
+                  color: AppColors.headerText,
                 ),
               ),
             ),
@@ -150,10 +150,10 @@ class ReviewSectionLabel extends StatelessWidget {
       child: Text(
         label.toUpperCase(),
         maxLines: 1,
-        style: AssessmentType.sans(
-          11.5,
-          FontWeight.w600,
-          AppColors.headerText,
+        style: AppText.lexend(
+          size: 11.5,
+          weight: FontWeight.w600,
+          color: AppColors.headerText,
           spacing: 0.08 * 11.5,
         ),
       ),
@@ -190,7 +190,7 @@ class ReviewChip extends StatelessWidget {
         child: Text(
           label,
           maxLines: 1,
-          style: AssessmentType.sans(13.5, FontWeight.w500, textColor),
+          style: AppText.lexend(size: 13.5, weight: FontWeight.w500, color: textColor),
         ),
       ),
     );
@@ -235,10 +235,10 @@ class ReviewDataRow extends StatelessWidget {
               child: Text(
                 label,
                 maxLines: 1,
-                style: AssessmentType.sans(
-                  13.5,
-                  FontWeight.w400,
-                  AppColors.headerText,
+                style: AppText.lexend(
+                  size: 13.5,
+                  weight: FontWeight.w400,
+                  color: AppColors.headerText,
                 ),
               ),
             ),
@@ -256,20 +256,20 @@ class ReviewDataRow extends StatelessWidget {
                   Text(
                     value,
                     maxLines: 1,
-                    style: AssessmentType.sans(
-                      15,
-                      FontWeight.w600,
-                      AppColors.reviewInk,
+                    style: AppText.lexend(
+                      size: 15,
+                      weight: FontWeight.w600,
+                      color: AppColors.reviewInk,
                     ),
                   ),
                   if (unit != null) ...<Widget>[
                     const SizedBox(width: 4),
                     Text(
                       unit!,
-                      style: AssessmentType.sans(
-                        12.5,
-                        FontWeight.w400,
-                        AppColors.headerText,
+                      style: AppText.lexend(
+                        size: 12.5,
+                        weight: FontWeight.w400,
+                        color: AppColors.headerText,
                       ),
                     ),
                   ],

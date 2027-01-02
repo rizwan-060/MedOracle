@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../providers/as3_symptoms_provider.dart';
-import 'assessment_type.dart';
+import '../../../core/theme/app_text.dart';
 
 class SymptomsDivider extends StatelessWidget {
   const SymptomsDivider({super.key});
@@ -103,10 +103,10 @@ class SeverityDurationCard extends StatelessWidget {
                     child: Text(
                       value,
                       maxLines: 1,
-                      style: AssessmentType.sans(
-                        40,
-                        FontWeight.w600,
-                        AppColors.intakeSlateDarkest,
+                      style: AppText.lexend(
+                        size: 40,
+                        weight: FontWeight.w600,
+                        color: AppColors.intakeSlateDarkest,
                         height: 40 / 40,
                       ),
                     ),
@@ -212,10 +212,10 @@ class TriggersCard extends StatelessWidget {
                       textInputAction: TextInputAction.done,
                       decoration: InputDecoration(
                         hintText: 'Add trigger',
-                        hintStyle: AssessmentType.sans(
-                          13,
-                          FontWeight.w400,
-                          AppColors.intakeSlateDark.withValues(alpha: 0.55),
+                        hintStyle: AppText.lexend(
+                          size: 13,
+                          weight: FontWeight.w400,
+                          color: AppColors.intakeSlateDark.withValues(alpha: 0.55),
                         ),
                         filled: false,
                         isDense: true,
@@ -227,10 +227,10 @@ class TriggersCard extends StatelessWidget {
                         errorBorder: InputBorder.none,
                         focusedErrorBorder: InputBorder.none,
                       ),
-                      style: AssessmentType.sans(
-                        13,
-                        FontWeight.w500,
-                        AppColors.intakeSlateDarkest,
+                      style: AppText.lexend(
+                        size: 13,
+                        weight: FontWeight.w500,
+                        color: AppColors.intakeSlateDarkest,
                       ),
                     ),
                   ),
@@ -282,10 +282,10 @@ class NotesPill extends StatelessWidget {
                 textInputAction: TextInputAction.done,
                 decoration: InputDecoration(
                   hintText: 'Additional notes',
-                  hintStyle: AssessmentType.sans(
-                    14,
-                    FontWeight.w400,
-                    AppColors.intakeSlateDark.withValues(alpha: 0.55),
+                  hintStyle: AppText.lexend(
+                    size: 14,
+                    weight: FontWeight.w400,
+                    color: AppColors.intakeSlateDark.withValues(alpha: 0.55),
                   ),
                   filled: false,
                   isDense: true,
@@ -297,10 +297,10 @@ class NotesPill extends StatelessWidget {
                   errorBorder: InputBorder.none,
                   focusedErrorBorder: InputBorder.none,
                 ),
-                style: AssessmentType.sans(
-                  14,
-                  FontWeight.w500,
-                  AppColors.intakeSlateDarkest,
+                style: AppText.lexend(
+                  size: 14,
+                  weight: FontWeight.w500,
+                  color: AppColors.intakeSlateDarkest,
                 ),
               )
             : GestureDetector(
@@ -314,18 +314,18 @@ class NotesPill extends StatelessWidget {
                       children: <TextSpan>[
                         TextSpan(
                           text: '+ Add additional notes',
-                          style: AssessmentType.sans(
-                            14,
-                            FontWeight.w500,
-                            AppColors.intakeSlateDarkest,
+                          style: AppText.lexend(
+                            size: 14,
+                            weight: FontWeight.w500,
+                            color: AppColors.intakeSlateDarkest,
                           ),
                         ),
                         TextSpan(
                           text: ' (Optional)',
-                          style: AssessmentType.sans(
-                            14,
-                            FontWeight.w500,
-                            AppColors.intakeSlateDark,
+                          style: AppText.lexend(
+                            size: 14,
+                            weight: FontWeight.w500,
+                            color: AppColors.intakeSlateDark,
                           ),
                         ),
                       ],
@@ -369,10 +369,10 @@ class _CardHeading extends StatelessWidget {
         child: Text(
           text,
           maxLines: 1,
-          style: AssessmentType.serif(
-            20,
-            FontWeight.w600,
-            AppColors.intakeInk,
+          style: AppText.newsreader(
+            size: 20,
+            weight: FontWeight.w600,
+            color: AppColors.intakeInk,
             height: 24 / 20,
           ),
         ),
@@ -396,10 +396,10 @@ class _Subheading extends StatelessWidget {
         child: Text(
           text,
           maxLines: 1,
-          style: AssessmentType.sans(
-            13,
-            FontWeight.w400,
-            AppColors.intakeSlateDark,
+          style: AppText.lexend(
+            size: 13,
+            weight: FontWeight.w400,
+            color: AppColors.intakeSlateDark,
             height: 18 / 13,
           ),
         ),
@@ -432,10 +432,10 @@ class _Segment extends StatelessWidget {
         ),
         child: Text(
           label,
-          style: AssessmentType.sans(
-            14,
-            FontWeight.w500,
-            selected ? AppColors.cardSurface : AppColors.headerText,
+          style: AppText.lexend(
+            size: 14,
+            weight: FontWeight.w500,
+            color: selected ? AppColors.cardSurface : AppColors.headerText,
           ),
         ),
       ),
@@ -511,10 +511,10 @@ class _TriggerChip extends StatelessWidget {
           child: Text(
             label,
             maxLines: 1,
-            style: AssessmentType.sans(
-              13,
-              FontWeight.w500,
-              selected ? AppColors.cardSurface : AppColors.headerText,
+            style: AppText.lexend(
+              size: 13,
+              weight: FontWeight.w500,
+              color: selected ? AppColors.cardSurface : AppColors.headerText,
             ),
           ),
         ),
@@ -542,10 +542,10 @@ class _AddTriggerPill extends StatelessWidget {
             child: Text(
               '+ Add trigger',
               maxLines: 1,
-              style: AssessmentType.sans(
-                13,
-                FontWeight.w500,
-                AppColors.intakeSlateDarkest,
+              style: AppText.lexend(
+                size: 13,
+                weight: FontWeight.w500,
+                color: AppColors.intakeSlateDarkest,
               ),
             ),
           ),

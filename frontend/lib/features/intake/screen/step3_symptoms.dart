@@ -6,7 +6,7 @@ import '../../../core/routing/route_names.dart';
 import '../../../core/theme/app_colors.dart';
 import '../providers/as3_symptoms_provider.dart';
 import '../widgets/assessment_chrome.dart';
-import '../widgets/assessment_type.dart';
+import '../../../core/theme/app_text.dart';
 import '../widgets/symptom_body_map.dart';
 import '../widgets/symptom_reference_cards.dart';
 import '../widgets/symptom_search_and_chips.dart';
@@ -180,10 +180,10 @@ class _SymptomsReviewScreenState extends ConsumerState<SymptomsReviewScreen>
                         'Tell us what is bothering you. Add a symptom, show '
                         'where it hurts, then rate it.',
                         maxLines: 2,
-                        style: AssessmentType.sans(
-                          13,
-                          FontWeight.w400,
-                          AppColors.intakeSlateDark,
+                        style: AppText.lexend(
+                          size: 13,
+                          weight: FontWeight.w400,
+                          color: AppColors.intakeSlateDark,
                           height: 18 / 13,
                         ),
                       ),
@@ -309,10 +309,10 @@ class _ReferenceHeading extends StatelessWidget {
         child: Text(
           label,
           maxLines: 1,
-          style: AssessmentType.serif(
-            size,
-            FontWeight.w600,
-            AppColors.intakeInk,
+          style: AppText.newsreader(
+            size: size,
+            weight: FontWeight.w600,
+            color: AppColors.intakeInk,
             height: height / size,
           ),
         ),
@@ -338,10 +338,10 @@ class _ReferenceBody extends StatelessWidget {
         child: Text(
           label,
           maxLines: 1,
-          style: AssessmentType.sans(
-            13,
-            FontWeight.w400,
-            AppColors.intakeSlateDark,
+          style: AppText.lexend(
+            size: 13,
+            weight: FontWeight.w400,
+            color: AppColors.intakeSlateDark,
             height: height / 13,
           ),
         ),

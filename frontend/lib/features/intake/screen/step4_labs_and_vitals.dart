@@ -6,7 +6,7 @@ import '../../../core/routing/route_names.dart';
 import '../../../core/theme/app_colors.dart';
 import '../providers/as4_labs_vitals_provider.dart';
 import '../widgets/assessment_chrome.dart';
-import '../widgets/assessment_type.dart';
+import '../../../core/theme/app_text.dart';
 import '../widgets/labs_vitals_cards.dart';
 
 /// AS4 — Labs & Vitals accordion with heart vitals, blood tests and lab details.
@@ -112,10 +112,10 @@ class _LabsAndVitalsScreenState extends ConsumerState<LabsAndVitalsScreen> {
                       ),
                       child: Text(
                         'Optional',
-                        style: AssessmentType.sans(
-                          11,
-                          FontWeight.w500,
-                          AppColors.intakeSlateDark,
+                        style: AppText.lexend(
+                          size: 11,
+                          weight: FontWeight.w500,
+                          color: AppColors.intakeSlateDark,
                         ),
                       ),
                     ),
@@ -129,10 +129,10 @@ class _LabsAndVitalsScreenState extends ConsumerState<LabsAndVitalsScreen> {
                       child: Text(
                         'Add what you have and skip the rest. Tap a row to open it.',
                         maxLines: 1,
-                        style: AssessmentType.sans(
-                          13.5,
-                          FontWeight.w400,
-                          AppColors.intakeSlateDark,
+                        style: AppText.lexend(
+                          size: 13.5,
+                          weight: FontWeight.w400,
+                          color: AppColors.intakeSlateDark,
                           height: 20 / 13.5,
                         ),
                       ),

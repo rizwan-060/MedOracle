@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
-import 'assessment_type.dart';
+import '../../../core/theme/app_text.dart';
 
 /// Done-state summary for AS2A: conditions accordion, detail tiles, notes card/pill.
 class ClinicalStatusDoneView extends StatelessWidget {
@@ -151,10 +151,10 @@ class _ConditionsAccordion extends StatelessWidget {
                     Expanded(
                       child: Text(
                         '${conditions.length} Health conditions added',
-                        style: AssessmentType.sans(
-                          14,
-                          FontWeight.w700,
-                          AppColors.intakeSlateDark,
+                        style: AppText.lexend(
+                          size: 14,
+                          weight: FontWeight.w700,
+                          color: AppColors.intakeSlateDark,
                         ),
                       ),
                     ),
@@ -212,10 +212,10 @@ class _ConditionsAccordion extends StatelessWidget {
                               Flexible(
                                 child: Text(
                                   condition,
-                                  style: AssessmentType.sans(
-                                    13,
-                                    FontWeight.w600,
-                                    AppColors.intakeSlateDark,
+                                  style: AppText.lexend(
+                                    size: 13,
+                                    weight: FontWeight.w600,
+                                    color: AppColors.intakeSlateDark,
                                   ),
                                 ),
                               ),
@@ -282,19 +282,19 @@ class _DetailTile extends StatelessWidget {
                   const SizedBox(height: 14),
                   Text(
                     title,
-                    style: AssessmentType.sans(
-                      15,
-                      FontWeight.w600,
-                      AppColors.intakeInk,
+                    style: AppText.lexend(
+                      size: 15,
+                      weight: FontWeight.w600,
+                      color: AppColors.intakeInk,
                     ),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     subtitle,
-                    style: AssessmentType.sans(
-                      12.5,
-                      FontWeight.w400,
-                      AppColors.intakeMutedInk,
+                    style: AppText.lexend(
+                      size: 12.5,
+                      weight: FontWeight.w400,
+                      color: AppColors.intakeMutedInk,
                     ),
                   ),
                 ],
@@ -348,18 +348,18 @@ class _NotesPill extends StatelessWidget {
               children: <TextSpan>[
                 TextSpan(
                   text: '+ Add additional notes',
-                  style: AssessmentType.sans(
-                    14,
-                    FontWeight.w600,
-                    AppColors.intakeSlateDark,
+                  style: AppText.lexend(
+                    size: 14,
+                    weight: FontWeight.w600,
+                    color: AppColors.intakeSlateDark,
                   ),
                 ),
                 TextSpan(
                   text: ' (Optional)',
-                  style: AssessmentType.sans(
-                    14,
-                    FontWeight.w400,
-                    AppColors.intakeMutedInk,
+                  style: AppText.lexend(
+                    size: 14,
+                    weight: FontWeight.w400,
+                    color: AppColors.intakeMutedInk,
                   ),
                 ),
               ],
@@ -402,10 +402,10 @@ class _ExpandedNotesCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     'Additional notes',
-                    style: AssessmentType.sans(
-                      14,
-                      FontWeight.w600,
-                      AppColors.intakeSlateDark,
+                    style: AppText.lexend(
+                      size: 14,
+                      weight: FontWeight.w600,
+                      color: AppColors.intakeSlateDark,
                     ),
                   ),
                 ),
@@ -419,10 +419,10 @@ class _ExpandedNotesCard extends StatelessWidget {
             const SizedBox(height: 10),
             Text(
               notes,
-              style: AssessmentType.sans(
-                13.5,
-                FontWeight.w400,
-                AppColors.intakeInk,
+              style: AppText.lexend(
+                size: 13.5,
+                weight: FontWeight.w400,
+                color: AppColors.intakeInk,
                 height: 20 / 13.5,
               ),
             ),
