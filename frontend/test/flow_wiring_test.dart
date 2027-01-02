@@ -82,11 +82,11 @@ void main() {
         RouteNames.step5Review);
     await tapAndSettle(tester, find.text('Submit Assessment'));
 
-    // Submission lands on Screen 6A, the main finding.
+    // Submission lands on RS1, the full report.
     expect(router.routeInformationProvider.value.uri.path,
         RouteNames.resultsReports);
-    expect(find.text('Main finding'), findsOneWidget);
-    expect(find.text('View risk trajectory'), findsOneWidget);
+    expect(find.text('MAIN FINDING'), findsOneWidget);
+    expect(find.text('See how my risk could change'), findsOneWidget);
   });
 
   testWidgets('results flow is fully navigable', (WidgetTester tester) async {
@@ -100,39 +100,34 @@ void main() {
     );
     await tester.pumpAndSettle(const Duration(milliseconds: 600));
 
-    // Screen 6A (main finding) -> RS2 trajectory + what-if.
+    // RS1 (full report) -> RS2 trajectory + what-if.
     router.go(RouteNames.resultsReports);
     await tester.pumpAndSettle();
     expect(find.byType(AssessmentMainFindingScreen), findsOneWidget);
-    await tapAndSettle(tester, find.text('View risk trajectory'));
+    await tapAndSettle(tester, find.text('See how my risk could change'));
     expect(find.byType(Rs2TrajectoryWhatIfScreen), findsOneWidget);
     expect(find.text('Your next 12 months'), findsOneWidget);
     expect(find.text('Pick a habit to start'), findsOneWidget);
 
-    // Care finder stays reachable from the results flow.
-    router.push(RouteNames.resultsCareFinder);
+    // Care finder stays reachable from RS1 coat reveal.
+    router.go(RouteNames.resultsReports);
     await tester.pumpAndSettle();
+    await tapAndSettle(tester, find.text('Doctor to See'));
+    await tapAndSettle(tester, find.text('Book a cardiology visit'));
     expect(find.byType(DoctorRecommendationScreen), findsOneWidget);
     expect(find.text('CARE NEAR YOU'), findsOneWidget);
 
-    // Back to RS2.
+    // Back returns to RS1.
     await tapAndSettle(tester, find.text('Back'));
-    expect(find.byType(Rs2TrajectoryWhatIfScreen), findsOneWidget);
-
-    // Back arrow on RS2 -> back to Screen 6A (since pushed from RS1).
-    await tapAndSettle(tester, find.byIcon(Icons.chevron_left));
     expect(find.byType(AssessmentMainFindingScreen), findsOneWidget);
-    expect(find.text('Main finding'), findsOneWidget);
+    expect(find.text('MAIN FINDING'), findsOneWidget);
     expect(router.routeInformationProvider.value.uri.path,
         RouteNames.resultsReports);
 
-    // Done returns to the home dashboard.
-    await tapAndSettle(tester, find.text('Done'));
-    expect(router.routeInformationProvider.value.uri.path,
-        RouteNames.home);
+    // Dashboard -> "Simulate Lifestyle" opens RS2 directly.
+    router.go(RouteNames.dashboard);
+    await tester.pumpAndSettle();
     expect(find.byType(HomeDashboardScreen), findsOneWidget);
-
-    // Dashboard "Simulate Lifestyle" now opens RS2 directly.
     await tapAndSettle(tester, find.text('Simulate Lifestyle'));
     expect(find.byType(Rs2TrajectoryWhatIfScreen), findsOneWidget);
     expect(find.text('Your next 12 months'), findsOneWidget);
@@ -165,12 +160,13 @@ void main() {
     );
     await tester.pumpAndSettle(const Duration(milliseconds: 600));
 
-    // The confidence block on Screen 6A is the way in to 6C.
+    // Tapping "How sure we are" reveals the reasoning bubble with the RS4 link.
     router.go(RouteNames.resultsReports);
     await tester.pumpAndSettle();
     expect(find.byType(AssessmentMainFindingScreen), findsOneWidget);
 
     await tapAndSettle(tester, find.text('How sure we are'));
+    await tapAndSettle(tester, find.text('See how our AI reached this result'));
     expect(find.byType(FirstAssessmentScreen), findsOneWidget);
     expect(find.text('HOW OUR AI REACHED THIS RESULT'), findsOneWidget);
   });
@@ -204,12 +200,16 @@ void main() {
     await setPhone(tester, phone);
     await tester.pumpWidget(withScope(const AssessmentMainFindingScreen()));
     await tester.pumpAndSettle();
-    expect(find.text('Main finding'), findsOneWidget);
+    expect(find.text('MAIN FINDING'), findsOneWidget);
     expect(find.text('Coronary Artery Disease Risk'), findsOneWidget);
     expect(find.text('How sure we are'), findsOneWidget);
-    expect(find.text('Doctor to see'), findsOneWidget);
+    expect(find.text('Doctor to See'), findsOneWidget);
+    expect(find.text('Multiple Reports'), findsOneWidget);
+    expect(find.text('See how my risk could change'), findsOneWidget);
+
+    await tapAndSettle(tester, find.text('Tap to collect reports'));
     expect(find.text('Cardiology'), findsOneWidget);
-    expect(find.text('View risk trajectory'), findsOneWidget);
+    expect(find.text('Endocrinology'), findsOneWidget);
   });
 
   testWidgets('care finder renders', (WidgetTester tester) async {
