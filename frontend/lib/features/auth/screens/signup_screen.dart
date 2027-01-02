@@ -4,12 +4,13 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/auth/auth_provider.dart';
 import '../../../core/routing/route_names.dart';
-import '../../../core/theme/app_text_styles.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_text.dart';
 import '../../assessment/providers/assessment_session_provider.dart';
 import '../widgets/auth_hero_header.dart';
 import '../widgets/auth_page_shell.dart';
 import '../widgets/auth_pill_text_field.dart';
-import '../widgets/auth_primary_button.dart';
+import '../../../core/widgets/pill_button.dart';
 
 /// Sign Up screen matching `designs-refs/SignUp.dc.html`.
 ///
@@ -175,7 +176,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                 final isLoading = ref.watch(
                   authControllerProvider.select((s) => s.isLoading),
                 );
-                return AuthPrimaryButton(
+                return PillButton(
                   label: isLoading ? 'Creating Account...' : 'Sign Up',
                   onPressed: isLoading ? null : _submit,
                 );
@@ -184,17 +185,31 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
             const SizedBox(height: 32),
             Text.rich(
               TextSpan(
-                style: AppTextStyles.authTerms(),
+                style: AppText.lexend(
+                  size: 12.5,
+                  color: AppColors.authSlate80,
+                  height: 20 / 12.5,
+                ),
                 children: <InlineSpan>[
                   const TextSpan(text: 'By signing up, you agree to our '),
                   TextSpan(
                     text: 'Terms',
-                    style: AppTextStyles.authTermsStrong(),
+                    style: AppText.lexend(
+                      size: 12.5,
+                      weight: FontWeight.w600,
+                      color: AppColors.slate,
+                      height: 20 / 12.5,
+                    ),
                   ),
                   const TextSpan(text: ' and '),
                   TextSpan(
                     text: 'Privacy Policy',
-                    style: AppTextStyles.authTermsStrong(),
+                    style: AppText.lexend(
+                      size: 12.5,
+                      weight: FontWeight.w600,
+                      color: AppColors.slate,
+                      height: 20 / 12.5,
+                    ),
                   ),
                   const TextSpan(text: '.'),
                 ],

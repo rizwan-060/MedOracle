@@ -6,12 +6,12 @@ import '../../../core/auth/auth_provider.dart';
 import '../../../core/routing/route_names.dart';
 import '../../assessment/providers/assessment_session_provider.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../core/theme/app_text_styles.dart';
+import '../../../core/theme/app_text.dart';
+import '../../../core/widgets/pill_button.dart';
 import '../widgets/auth_footer_prompt.dart';
 import '../widgets/auth_hero_header.dart';
 import '../widgets/auth_page_shell.dart';
 import '../widgets/auth_pill_text_field.dart';
-import '../widgets/auth_primary_button.dart';
 import '../widgets/auth_social_row.dart';
 
 /// Login screen matching `designs-refs/Login.dc.html`.
@@ -132,7 +132,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 ),
                 child: Text(
                   'Forgot Password?',
-                  style: AppTextStyles.authForgot(),
+                  style: AppText.lexend(
+                    size: 13.5,
+                    weight: FontWeight.w500,
+                    color: AppColors.slate,
+                    height: 18 / 13.5,
+                  ),
                 ),
               ),
             ),
@@ -142,7 +147,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 final isLoading = ref.watch(
                   authControllerProvider.select((s) => s.isLoading),
                 );
-                return AuthPrimaryButton(
+                return PillButton(
                   label: isLoading ? 'Logging In...' : 'Log In',
                   onPressed: isLoading ? null : _submit,
                 );

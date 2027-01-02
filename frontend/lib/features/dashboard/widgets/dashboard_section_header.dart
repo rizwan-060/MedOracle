@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_text.dart';
 import '../../../core/theme/app_text_styles.dart';
 
 /// Section heading of the dashboard.
@@ -36,10 +37,10 @@ class DashboardSectionHeader extends StatelessWidget {
           Expanded(
             child: Text(
               title,
-              style: AppTextStyles.instrumentSerif(
-                fontSize: 24.0,
-                fontWeight: FontWeight.w600,
-                color: AppColors.headerText,
+              style: AppText.newsreader(
+                size: 24.0,
+                weight: FontWeight.w700,
+                color: AppColors.slate,
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
