@@ -2,17 +2,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:medoracle/core/auth/auth_provider.dart';
 import 'package:medoracle/core/theme/app_colors.dart';
+import 'package:medoracle/core/theme/app_text.dart';
 import 'package:medoracle/core/theme/app_text_styles.dart';
+import 'package:medoracle/core/widgets/app_header.dart';
 import 'package:medoracle/core/widgets/assessment_section_card.dart';
 import 'package:medoracle/core/widgets/disclaimer_text.dart';
-import 'package:medoracle/core/widgets/glass_pill_button.dart';
-import 'package:medoracle/core/widgets/gradient_cta_button.dart';
+import 'package:medoracle/core/widgets/pill_button.dart';
 import '../models/assessment_data.dart';
 import '../providers/assessment_session_provider.dart';
 import '../widgets/doubt_warning_card.dart';
 import '../widgets/reasoning_map_chart.dart';
 import '../widgets/specialist_check_stack.dart';
-import '../widgets/assessment_header.dart';
 
 /// Clean alias for [FirstAssessmentScreen] explicitly naming its role.
 typedef AssessmentReasoningScreen = FirstAssessmentScreen;
@@ -101,56 +101,55 @@ class _FirstAssessmentScreenState
         widget.models != null ||
         widget.checks != null;
 
+    final Widget header = AppHeader(
+      title: 'How our AI decided',
+      subtitle: 'Specialist review and debate',
+      onBack: widget.onClose ??
+          widget.onSecondaryAction ??
+          () => _placeholder(context, 'close'),
+    );
+
     if (auth.isAuthenticated && !hasLive && !hasExplicitOverrides) {
       return Scaffold(
-        backgroundColor: AppColors.refCanvasBottom,
-        body: DecoratedBox(
-          decoration: const BoxDecoration(gradient: AppColors.canvasGradient),
-          child: SafeArea(
-            bottom: false,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                AssessmentHeader(
-                  onClose:
-                      widget.onClose ?? () => _placeholder(context, 'close'),
-                ),
-                Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Container(
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      color: AppColors.cardSurface,
-                      borderRadius: BorderRadius.circular(12.0),
-                      border: Border.all(
-                        color: AppColors.borderSubtle,
-                        width: 1.5,
-                      ),
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: <Widget>[
-                        Text(
-                          'No consensus reasoning yet',
-                          style: AppTextStyles.instrumentSerif(
-                            fontSize: 24.0,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.headerText,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Submit an assessment first to inspect specialist checks, AI debate, and the reasoning map.',
-                          style: AppTextStyles.resultsBody,
-                        ),
-                      ],
-                    ),
+        backgroundColor: AppColors.cream,
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            header,
+            Padding(
+              padding: const EdgeInsets.all(20),
+              child: Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: AppColors.white,
+                  borderRadius: BorderRadius.circular(12.0),
+                  border: Border.all(
+                    color: AppColors.line,
+                    width: 1.5,
                   ),
                 ),
-              ],
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Text(
+                      'No consensus reasoning yet',
+                      style: AppText.newsreader(
+                        size: 24.0,
+                        weight: FontWeight.w700,
+                        color: AppColors.slate,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Submit an assessment first to inspect specialist checks, AI debate, and the reasoning map.',
+                      style: AppText.body(),
+                    ),
+                  ],
+                ),
+              ),
             ),
-          ),
+          ],
         ),
       );
     }
@@ -198,113 +197,99 @@ class _FirstAssessmentScreenState
         : 'Specialist checks';
 
     return Scaffold(
-      backgroundColor: AppColors.refCanvasBottom,
-      body: DecoratedBox(
-        decoration: const BoxDecoration(gradient: AppColors.canvasGradient),
-        child: SafeArea(
-          bottom: false,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(0, 0, 0, 28),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                AssessmentHeader(
-                  onClose:
-                      widget.onClose ?? () => _placeholder(context, 'close'),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      const SizedBox(height: 18),
-                      const Text(
-                        'HOW OUR AI REACHED THIS RESULT',
-                        style: AppTextStyles.eyebrow,
-                      ),
-                      const SizedBox(height: 8),
-                      Text.rich(
-                        TextSpan(
-                          children: <InlineSpan>[
-                            const TextSpan(text: 'Why we are '),
-                            TextSpan(
-                              text: '$cleanConfidence% sure',
-                              style: AppTextStyles.resultsHeadlineAccent,
-                            ),
-                          ],
-                        ),
-                        style: AppTextStyles.resultsHeadline,
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        checkCount > 0
-                            ? '$checkCount specialist AI check${checkCount == 1 ? '' : 's'} reviewed your details separately and reached consensus.'
-                            : 'Specialist AI checks reviewed your details separately.',
-                        style: AppTextStyles.resultsBody,
-                      ),
-                      const SizedBox(height: 22),
-                      AssessmentSectionCard(
-                        stepNumber: '1',
-                        title: 'Visual reasoning map',
-                        subtitle: 'How your details became the result',
-                        child: ReasoningMapChart(
-                          facts: facts,
-                          models: models,
-                          resultTitle: resultTitle,
-                          resultConfidence: resultConfidence,
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      AssessmentSectionCard(
-                        stepNumber: '2',
-                        title: checksHeading,
-                        subtitle: 'Tap the paper behind to read the next one',
-                        emphasized: true,
-                        trailing: _HeaderPill(label: badge),
-                        child: SpecialistCheckStack(
-                          checks: checks,
-                          onIndexChanged: (int index) =>
-                              setState(() => _selectedCheck = index),
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      AssessmentSectionCard(
-                        stepNumber: '3',
-                        title: 'What our AI debated',
-                        subtitle: 'We challenged the result before agreeing',
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: <Widget>[
-                            DoubtRaisedCard(message: doubtMessage),
-                            const VerticalFlowArrow(),
-                            RuledOutCard(
-                              message: ruledOutMessage,
-                              highlights: ruledOutHighlights,
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      const DisclaimerText(),
-                      const SizedBox(height: 16),
-                      GradientCtaButton(
-                        label: 'View risk trajectory',
-                        onPressed: widget.onPrimaryAction ??
-                            () => _placeholder(context, 'risk trajectory'),
-                      ),
-                      const SizedBox(height: 10),
-                      GlassPillButton.footer(
-                        label: 'Back to results',
-                        onTap: widget.onSecondaryAction ??
-                            () => _placeholder(context, 'results'),
-                      ),
-                    ],
+      backgroundColor: AppColors.cream,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          header,
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  const Text(
+                    'HOW OUR AI REACHED THIS RESULT',
+                    style: AppTextStyles.eyebrow,
                   ),
-                ),
-              ],
+                  const SizedBox(height: 8),
+                  Text.rich(
+                    TextSpan(
+                      children: <InlineSpan>[
+                        const TextSpan(text: 'Why we are '),
+                        TextSpan(
+                          text: '$cleanConfidence% sure',
+                          style: AppTextStyles.resultsHeadlineAccent,
+                        ),
+                      ],
+                    ),
+                    style: AppTextStyles.resultsHeadline,
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    checkCount > 0
+                        ? '$checkCount specialist AI check${checkCount == 1 ? '' : 's'} reviewed your details separately and reached consensus.'
+                        : 'Specialist AI checks reviewed your details separately.',
+                    style: AppText.body(color: AppColors.grey),
+                  ),
+                  const SizedBox(height: 22),
+                  AssessmentSectionCard(
+                    stepNumber: '1',
+                    title: 'Visual reasoning map',
+                    subtitle: 'How your details became the result',
+                    child: ReasoningMapChart(
+                      facts: facts,
+                      models: models,
+                      resultTitle: resultTitle,
+                      resultConfidence: resultConfidence,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  AssessmentSectionCard(
+                    stepNumber: '2',
+                    title: checksHeading,
+                    subtitle: 'Tap the paper behind to read the next one',
+                    emphasized: true,
+                    trailing: _HeaderPill(label: badge),
+                    child: SpecialistCheckStack(
+                      checks: checks,
+                      onIndexChanged: (int index) =>
+                          setState(() => _selectedCheck = index),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  AssessmentSectionCard(
+                    stepNumber: '3',
+                    title: 'What our AI debated',
+                    subtitle: 'We challenged the result before agreeing',
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        DoubtRaisedCard(message: doubtMessage),
+                        const VerticalFlowArrow(),
+                        RuledOutCard(
+                          message: ruledOutMessage,
+                          highlights: ruledOutHighlights,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  const DisclaimerText(),
+                  const SizedBox(height: 16),
+                  PillButton(
+                    label: 'Back to results',
+                    color: AppColors.white,
+                    textColor: AppColors.lineBlue,
+                    borderColor: AppColors.line,
+                    onPressed: widget.onSecondaryAction ??
+                        () => _placeholder(context, 'results'),
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }
