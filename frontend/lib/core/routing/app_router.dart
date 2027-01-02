@@ -212,7 +212,6 @@ GoRouter createAppRouter() {
         path: RouteNames.resultsReasoning,
         builder: (BuildContext context, GoRouterState state) =>
             FirstAssessmentScreen(
-              onPrimaryAction: () => context.push(RouteNames.resultsTrajectory),
               onSecondaryAction: () => context.go(RouteNames.resultsReports),
               onClose: () => context.go(RouteNames.resultsReports),
             ),

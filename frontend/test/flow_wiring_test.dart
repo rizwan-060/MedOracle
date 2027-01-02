@@ -140,21 +140,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(HomeDashboardScreen), findsOneWidget);
 
-    // The explainable AI screen stays reachable on its own route.
+    // The explainable AI screen stays reachable and returns to RS1 (no trajectory button).
     router.go(RouteNames.resultsReasoning);
     await tester.pumpAndSettle();
     expect(find.byType(FirstAssessmentScreen), findsOneWidget);
     expect(find.text('HOW OUR AI REACHED THIS RESULT'), findsOneWidget);
+    expect(find.text('View risk trajectory'), findsNothing);
 
-    // Primary CTA -> RS2, pushed on top of the reasoning screen.
-    await tapAndSettle(tester, find.text('View risk trajectory'));
-    expect(find.byType(Rs2TrajectoryWhatIfScreen), findsOneWidget);
-    expect(find.text('Your next 12 months'), findsOneWidget);
-
-    // The pushed page keeps the reasoning screen on the stack.
-    router.pop();
-    await tester.pumpAndSettle();
-    expect(find.byType(FirstAssessmentScreen), findsOneWidget);
+    await tapAndSettle(tester, find.text('Back to results'));
+    expect(find.byType(AssessmentMainFindingScreen), findsOneWidget);
+    expect(router.routeInformationProvider.value.uri.path,
+        RouteNames.resultsReports);
   });
 
   testWidgets('main finding opens the explainable AI screen',
